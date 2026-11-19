@@ -611,7 +611,7 @@ async function tapkey() {
     const text = fs.readFileSync(f, 'utf8');
     const img = parseIntelHex(text, 0x8000);
     const { version } = cu.appPages(img, tkInfo);
-    check(version === meta.app && meta.app === 17 && meta.api === 1, `hex ${version}, json ${meta.app}`);
+    check(version === meta.app && meta.app >= 18 && meta.api === 1, `hex ${version}, json ${meta.app}`);
     const len = img.data[TK.MAGIC + 2] | img.data[TK.MAGIC + 3] << 8;
     check(crc16(img.data.subarray(0, len + 2)) === 0, 'its CRC is not stamped');
     const theirs = path.join(__dirname, '../../TapKey/app/tapkey.hex');

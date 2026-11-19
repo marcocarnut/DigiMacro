@@ -128,6 +128,37 @@ int main(void)
     ok(!key_for("1234ABCD"), "no v2 host key loaded");
     remove("/tmp/digimacro-hostclient.key");
 
+    printf("6. TapKey: known by its name; its own line, or the TAPKEY line it proves\n");
+    ok(digits_of("2344C474639351A07729", "postcogito.org TapKey")
+       && !strcmp(digits_of("2344C474639351A07729", "postcogito.org TapKey"),
+                  "2344C474639351A07729"), "a TapKey's serial is its digits");
+    ok(!digits_of("2344C474639351A07729", "someone else's keyboard"), "not anybody's");
+    ok(!digits_of("", "postcogito.org TapKey"), "nor a TapKey without a serial");
+    f = fopen("/tmp/digimacro-hostclient.key", "w");
+    fprintf(f, "TAPKEY a1a1a2a3a4a5a6a7a8a9aaabacadaeaf\n"     /* another board's */
+               "tapkey a0a1a2a3a4a5a6a7a8a9aaabacadaeaf\n"     /* this one's */
+               "7DD5DC7E 00000000000000000000000000000000\n");
+    fclose(f);
+    chmod("/tmp/digimacro-hostclient.key", 0600);
+    nkeys = 0;
+    ok(load_keys("/tmp/digimacro-hostclient.key") == 3, "three lines");
+    remove("/tmp/digimacro-hostclient.key");
+    struct key *used;
+    kind = REAL; keyauths = 0;
+    ok(serve(&p, "2344C474639351A07729", 1, &used) == TRUSTED && used == &keys[1]
+       && keyauths == 1, "the TAPKEY line it proves, and only that one sent");
+    keyauths = 0;
+    ok(serve(&p, "2344C474639351A07729", 0, &used) == NO_KEY && keyauths == 0,
+       "TAPKEY lines are for TapKeys only");
+    kind = COPY; keyauths = 0;
+    ok(serve(&p, "2344C474639351A07729", 1, &used) == IMPOSTOR && keyauths == 0,
+       "a copy proves none of them, and is sent none");
+    kind = REAL; keyauths = 0;
+    strcpy(keys[2].serial, "2344C474639351A07729");     /* its own line: */
+    memcpy(keys[2].key, wrong, 16);                     /* only that one */
+    ok(serve(&p, "2344c474639351a07729", 1, &used) == IMPOSTOR && used == &keys[2]
+       && keyauths == 0, "a board with its own line is not tried with TAPKEY lines");
+
     printf(fails ? "\nSOME CHECKS FAILED\n" : "\nall checks passed\n");
     return fails != 0;
 }

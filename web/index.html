@@ -419,6 +419,15 @@
 </div>
 <p class="note" id="key-note"></p>
 
+<!-- TapKey's signer: what the SSH agent's keys are, read from the board -->
+<div id="signer" hidden>
+<h2 data-t="sg-summary">SSH keys</h2>
+<p class="dim prose" data-t="sg-why"></p>
+<ul id="sgslots" class="prose"></ul>
+<p id="sgstate" class="dim prose"></p>
+<p class="note" id="sg-note"></p>
+</div>
+
 <h2 data-t="sec-summary">Password</h2>
 <p class="dim prose" id="secwhy"></p>
 <div class="bar">
@@ -505,6 +514,8 @@
     <tr><td>{clear}</td><td data-t="ref-clear"></td></tr>
     <tr id="reftone"><td>{tone E6:22 R:3 F6:22}<br>{tone 15 C5 E5 G5 C6:45}</td>
         <td data-t="ref-tone"></td></tr>
+    <tr><td>{sign 0}</td><td data-t="ref-sign"></td></tr>
+    <tr><td>{refuse}</td><td data-t="ref-refuse"></td></tr>
     <tr><td>á ç ã</td><td data-t="ref-accent"></td></tr>
     <tr><td>{'}</td><td data-t="ref-bare-mark"></td></tr>
   </table>
@@ -578,6 +589,11 @@
     <button id="fwclose" data-t="close">Close</button>
   </div>
   <p class="note" id="fw-note"></p>
+  <div id="fwkeys" hidden>
+    <p class="prose bad" id="fwkeyswhy"></p>
+    <label class="prose"><input id="fwkeysure" type="checkbox">
+      <span data-t="fw-keys-sure"></span></label>
+  </div>
   <!-- ?advanced=true: this page's firmware whatever the board runs, its
        clock trimmed on the way (coreupdate.js, tools/settrim.py) -->
   <div id="fwadv" hidden>
@@ -1328,8 +1344,127 @@ async function enterBoard() {
   await keyRead();              /* the serial: a key is this board's or not */
   const got = await readTable();
   lockRead(await eeRead(prof().lockAddr, LOCK_LEN));
+  note('sg-note', '');
+  await signerRead();
   drawSecurity();
   if (!got) note('table-note', t('read-none'), 'dim');
+}
+
+/* ---- TapKey's SSH keys (app 21) ----------------------------------------
+ *
+ * The signer's keys are made on the board, and kept there wrapped with a
+ * share only the SSH agent holds: the page never sees the share, nor any
+ * key. What it can read without a gate is where they stand and the public
+ * keys of those the agent has unlocked since the board was plugged in; what
+ * it can do is make a key in an empty slot, once the agent has given the
+ * share (KEYGEN needs the hold as well). Replacing a key is left to
+ * tools/tksign.py on purpose: the old one is gone for good.
+ */
+const F_SIGNER = 0x50, F_PUBKEY = 0x52, F_KEYGEN = 0x53;
+const FW_SIGNER = 21;
+let signer = null;              /* where it stands, or null: no signer */
+
+const hasSigner = () => isTapKey() && !!core && fwOnBoard >= FW_SIGNER;
+
+/* OpenSSH's form of a P-256 public key, and its SHA256 fingerprint */
+async function sshKey(x, y, slot) {
+  const str = b => [b.length >>> 24, (b.length >>> 16) & 255, (b.length >>> 8) & 255,
+                    b.length & 255, ...b];
+  const ascii = s => [...s].map(c => c.charCodeAt(0));
+  const blob = Uint8Array.from([...str(ascii('ecdsa-sha2-nistp256')), ...str(ascii('nistp256')),
+                                ...str([4, ...x, ...y])]);
+  const b64 = b => btoa(String.fromCharCode(...b));
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', blob));
+  return { line: `ecdsa-sha2-nistp256 ${b64(blob)} tapkey-${slot}`,
+           fp: 'SHA256:' + b64(hash).replace(/=+$/, '') };
+}
+
+async function signerRead() {
+  signer = null;
+  if (hasSigner()) {
+    try {
+      const r = await ask(F_SIGNER);
+      const st = { stored: r[4], ready: r[5], share: !!r[6], tuples: r[7],
+                   pool: r[8], pending: !!r[9], keys: [] };
+      for (let i = 0; i < SIGN_SLOTS; i++) {
+        if (!(st.ready & 1 << i)) continue;
+        const x = await ask(F_PUBKEY, i), y = await ask(F_PUBKEY, i | 1 << 8);
+        if (x[3] === 32 && y[3] === 32)
+          st.keys[i] = await sshKey(x.slice(DATA_AT, DATA_AT + 32),
+                                    y.slice(DATA_AT, DATA_AT + 32), i);
+      }
+      signer = st;
+    } catch (e) {
+      note('sg-note', t('sg-read-failed', { msg: e.message }), 'bad');
+    }
+  }
+  drawSigner();
+  return signer;
+}
+
+function drawSigner() {
+  $('signer').hidden = !hasSigner();
+  if (!hasSigner()) return;
+  const ul = $('sgslots');
+  ul.textContent = '';
+  if (!signer) { $('sgstate').textContent = ''; return; }
+  for (let i = 0; i < SIGN_SLOTS; i++) {
+    const li = document.createElement('li');
+    const key = signer.keys[i], stored = !!(signer.stored & 1 << i);
+    if (key) {
+      li.append(t('sg-slot-key', { slot: i }) + ' ');
+      const code = document.createElement('code');
+      code.textContent = key.fp;
+      li.append(code, ' ');
+      const b = document.createElement('button');
+      b.className = 'link';
+      b.textContent = t('sg-copy');
+      b.onclick = async () => {
+        try { await navigator.clipboard.writeText(key.line + '\n');
+              note('sg-note', t('sg-copied', { slot: i }), 'ok'); }
+        catch (e) { note('sg-note', key.line, 'dim'); }     /* to copy by hand */
+      };
+      li.append(b);
+    } else if (stored) {
+      li.textContent = t('sg-slot-locked', { slot: i });
+    } else if (signer.share) {
+      li.append(t('sg-slot-empty', { slot: i }) + ' ');
+      const b = document.createElement('button');
+      b.className = 'link';
+      b.textContent = t('sg-make');
+      b.disabled = busy;
+      b.onclick = () => signerKeygen(i);
+      li.append(b);
+    } else {
+      li.textContent = t('sg-slot-empty-noshare', { slot: i });
+    }
+    ul.append(li);
+  }
+  const lines = [];
+  if (signer.stored && !signer.share) lines.push(t('sg-no-share'));
+  if (signer.pending) lines.push(t('sg-pending'));
+  if (!(signer.pool & 2)) lines.push(t('sg-pool'));
+  $('sgstate').textContent = lines.join(' ');
+}
+
+/* KEYGEN: the board makes the key, then its public key -- a second or so of
+   the comb, in steps between everything else it does. */
+function signerKeygen(slot) {
+  run('sg-note', async () => {
+    const st = await signerRead();
+    if (!st || st.stored & 1 << slot) return;           /* changed meanwhile */
+    if (!st.share) throw new Error(t('sg-no-share'));
+    await ask(F_KEYGEN, slot);
+    note('sg-note', t('sg-making'), 'dim');
+    const until = Date.now() + 30000;
+    let now;
+    do {
+      await sleep(300);
+      now = await signerRead();
+    } while (now && !now.keys[slot] && Date.now() < until);
+    if (!now || !now.keys[slot]) throw new Error(t('sg-make-failed'));
+    note('sg-note', t('sg-made', { slot, fp: now.keys[slot].fp }), 'ok');
+  });
 }
 
 /* What every action does first: the window, waited for if it has lapsed, and
@@ -1471,6 +1606,7 @@ function drawSecurity() {
   $('clearpass').hidden = !has;
   $('setpass').disabled = busy || !$('passval').value;
   $('unsec').hidden = isTapKey();       /* a Digispark's way back only */
+  drawSigner();
   drawLock();
   drawKey();
   drawFirmware();
@@ -1721,7 +1857,12 @@ $('keyfile').onchange = async () => {
   const lines = (await f.text()).split(/\r?\n/)
     .map(l => l.trim().split(/\s+/)).filter(w => w.length >= 2 && !w[0].startsWith('#'));
   const mine = lines.filter(w => w[0].toUpperCase() === serial);
-  const line = mine.length ? mine[0] : lines.length === 1 ? lines[0] : null;
+  /* without its serial's line (TapKey's serial is not shown to the page):
+     the line whose key is the one the board holds, by its check value */
+  const fits = w => /^[0-9a-f]{32}$/i.test(w[1]) && hexOf(keyCheck(
+                      Uint8Array.from(w[1].match(/../g).map(h => parseInt(h, 16)))))
+                    === hexOf(boardCheck);
+  const line = mine.length ? mine[0] : lines.find(fits) ?? (lines.length === 1 ? lines[0] : null);
   if (!line) { note('key-note', t('key-not-in-file', { serial }), 'bad'); return; }
   if (/^[0-9a-f]{16}$/i.test(line[1])) { note('key-note', t('key-v2-host'), 'bad'); return; }
   if (!/^[0-9a-f]{32}$/i.test(line[1])) { note('key-note', t('key-not-in-file', { serial }), 'bad'); return; }
@@ -2036,8 +2177,25 @@ async function readBoardTrim() {
   drawAdvanced();
 }
 
+/* An update erases the signer's keys (the core wipes 0x3C0 before the
+   first page): their public keys stop working wherever they were put, and
+   new ones have to be made and installed. Said, and ticked, first. */
+const keysAtRisk = () => isTapKey() && !!signer && signer.stored !== 0;
+function drawFwKeys() {
+  const risk = keysAtRisk();
+  $('fwkeys').hidden = !risk;
+  if (!risk) { $('fwkeysure').checked = false; return; }
+  const slots = [];
+  for (let i = 0; i < SIGN_SLOTS; i++)
+    if (signer.stored & 1 << i)
+      slots.push(signer.keys[i] ? `${i} (${signer.keys[i].fp})` : String(i));
+  $('fwkeyswhy').textContent = t('fw-keys', { slots: slots.join(', ') });
+}
+$('fwkeysure').onchange = () => drawFirmware();
+
 function drawFirmware() {
   drawAdvanced();
+  drawFwKeys();
   $('fwhow').textContent = t(core ? 'fw-how-v2' : 'fw-how');
   $('fwupdate').textContent = t(coreBehind() ? 'fw-core-update' : 'fw-update');
   if (coreBehind()) {
@@ -2055,7 +2213,8 @@ function drawFirmware() {
       : here === null ? t('fw-api-other', { app: fwHere().api, core: core.api })
       : t(on < here ? 'fw-newer' : 'fw-same', { on, here });
     $('fwwhy').className = 'prose' + (here !== null && on < here ? ' ok' : ' dim');
-    $('fwupdate').disabled = busy || here === null;
+    $('fwupdate').disabled = busy || here === null
+                             || keysAtRisk() && !$('fwkeysure').checked;
     renderWho();
     return;
   }
@@ -2143,9 +2302,11 @@ for (const b of document.querySelectorAll('dialog [data-close]'))
 
 function openFirmware() {
   note('fw-note', '');
+  $('fwkeysure').checked = false;
   drawFirmware();
   $('fwdialog').showModal();
   readBoardTrim();
+  if (!busy) signerRead().then(drawFirmware);   /* as it stands now */
 }
 $('fwclose').onclick = () => $('fwdialog').close();
 /* Not while an update runs: the board is half way to somewhere. */
@@ -2358,6 +2519,14 @@ async function updateV2(noteId, bar, recovering, uninstall = false, moveCore = f
   /* TapKey takes its app and nothing else: no core moves, no uninstaller,
      no trim */
   if (isTapKey() && (uninstall || moveCore || trim !== null)) return;
+  if (isTapKey() && !recovering) {
+    try { await signerRead(); } catch (e) { /* said in its note */ }
+    drawFirmware();
+    if (keysAtRisk() && !$('fwkeysure').checked) {
+      note(noteId, t('fw-keys-tick'), 'bad');
+      return;
+    }
+  }
   setBusy();
   runDev = dev;
   const fw = uninstall ? null : fwHere().app;

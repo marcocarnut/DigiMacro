@@ -1,4 +1,5 @@
-# DigiMacro: let the logged-in user reach the board without root.
+# DigiMacro: let the logged-in user reach the board without root. TapKey
+# boards (../TapKey) use the same USB ID, so these lines cover them too.
 #
 #   sudo cp web/60-digimacro.rules /etc/udev/rules.d/
 #   sudo udevadm control --reload

@@ -83,6 +83,7 @@ const irHeard = text => {
    with this, since an argument can be any byte at all. */
 const escStep = (b, i) => b[i] === ESC_IR ? (b[i + 1] === TOTP_MARK ? 2 + TOTP_BYTES : 4)
                      : isTone(b, i) ? 3 + 2 * (b[i + 2] || 0)
+                     : isSign(b, i) ? 3
                      : (b[i] & 0x7F) < 0x04 && b[i] !== ESC_MARK ? 2 : 1;
 const isTotp = (b, i) => b[i] === ESC_IR && b[i + 1] === TOTP_MARK;
 
@@ -100,6 +101,8 @@ const isTotp = (b, i) => b[i] === ESC_IR && b[i + 1] === TOTP_MARK;
  *
  *   {tone}, which only TapKey has a beeper for;
  *
+ *   {sign N} and {refuse}, which answer TapKey's signer;
+ *
  *   the firmware it takes, and how (coreupdate.js).
  *
  * The settings block's fields, as offsets from its start: the serial (unused
@@ -116,9 +119,9 @@ const makeBoard = (kind, name, tableTop, settings, eeSize, extra) => ({
 });
 const BOARDS = {
   digimacro: makeBoard('digimacro', 'DigiMacro', 0x1E0, 0x1E0, 512,
-                       { tone: false, serial: true }),
+                       { tone: false, serial: true, signer: false }),
   tapkey:    makeBoard('tapkey', 'TapKey', 0x380, 0x380, 0x3C0,
-                       { tone: true, serial: false }),
+                       { tone: true, serial: false, signer: true }),
 };
 const BOARD_TAPKEY = 1;     /* INFO [20]: TapKey on a Beetle */
 
@@ -166,6 +169,15 @@ const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 
 const NOTE_STEP = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 
 const isTone = (b, i) => board.tone && b[i] === ESC_JUMP && b[i + 1] === JUMP_TONE;
+
+/* {sign N}: approve the SSH signature the agent asked of key slot N, and
+ * {refuse}: turn it down. The table holds 0x81 EF N+1 (never a zero byte)
+ * and 0x81 EE. Either stops the macro when there is nothing waiting, so
+ * what follows -- a tone, a word -- says that something was approved or
+ * refused. TapKey only: a DigiMacro board has no signer, and its walk would
+ * read the slot byte as a keystroke. */
+const SIGN_SLOTS = 2;
+const isSign = (b, i) => board.signer && b[i] === ESC_JUMP && b[i + 1] === JUMP_SIGN;
 
 /* "E6", "C#4", "Bb3", "C-1" -> a MIDI number, or null */
 function noteNumber(s) {
@@ -462,6 +474,9 @@ const MSG = {
   'totp-base32':     p => `{totp ${p.what}}: a secret is base32, letters A-Z and `
                          + 'digits 2-7, as an authenticator app shows it',
   'totp-empty':      () => '{totp} needs the secret: {totp ABCD EFGH ...}',
+  'sign-board':      p => `{sign} and {refuse} answer TapKey's signer, and this is a `
+                           + `${p.board} board, which has none`,
+  'sign-slot':       p => `{${p.what}}: the key slot is a number from 0 to ${p.max}: {sign 0}`,
   'tone-board':      p => `{tone} plays on TapKey's beeper, and this is a ${p.board} `
                          + 'board, which has none: it cannot be written here',
   'tone-empty':      () => '{tone} needs notes: {tone C5 E5 G5:50}',
@@ -863,6 +878,22 @@ function encodeMacro(text, seal = null) {
         continue;
       }
 
+      /* {sign N}, {refuse}: TapKey's signer */
+      const sign = /^sign(?:\s+(\S+))?$/i.exec(body);
+      if (sign || /^refuse$/i.test(body)) {
+        if (!board.signer) fail('sign-board', { board: board.name });
+        if (sign) {
+          const n = sign[1] === undefined ? NaN : Number(sign[1]);
+          if (!(Number.isInteger(n) && n >= 0 && n < SIGN_SLOTS))
+            fail('sign-slot', { what: body, max: SIGN_SLOTS - 1 });
+          push(ESC_JUMP, JUMP_SIGN, n + 1);
+        } else {
+          push(ESC_JUMP, JUMP_REFUSE);
+        }
+        unitAt = -1;                            /* a second one finds nothing */
+        continue;
+      }
+
       /* {tone ...}: TapKey's beeper. A DigiMacro board has none, and its
          walk would read the notes as keystrokes. */
       const tone = /^tone(?:\s+([^]*))?$/i.exec(body);
@@ -1019,6 +1050,12 @@ function decodeMacro(bytes, open = null) {
       continue;
     }
 
+    if (isSign(bytes, i)) {
+      out += `{sign ${bytes[i + 2] - 1}}`;
+      i += 2;
+      continue;
+    }
+
     if (isTone(bytes, i)) {
       const n = bytes[i + 2] || 0;
       out += toneText(bytes, i + 3, n);
@@ -1045,6 +1082,7 @@ function decodeMacro(bytes, open = null) {
       const arg = bytes[++i];
       if (b === ESC_PAUSE)  { out += `{pause ${(arg / 10).toFixed(1)}}`; continue; }
       if (b === ESC_JUMP && arg === JUMP_CLEAR) { out += '{clear}'; continue; }
+      if (b === ESC_JUMP && arg === JUMP_REFUSE && board.signer) { out += '{refuse}'; continue; }
       if (b === ESC_JUMP && arg === JUMP_ALONE) {
         out += `{${modNames(mod).join('+')}}`;
         mod = 0;
@@ -1164,6 +1202,10 @@ function entryFate(bytes) {
     /* what a secret does is not known here: count it as doing something */
     if (isSecret(bytes, i)) return { acts: true, goes: null };
     if (isTotp(bytes, i) || isTone(bytes, i)) { acts = true; continue; }
+    /* {sign}/{refuse} stop the macro when nothing waits: a loop through
+       them ends */
+    if (isSign(bytes, i) || board.signer && b === ESC_JUMP && bytes[i + 1] === JUMP_REFUSE)
+      { acts = true; continue; }
     if (b === ESC_JUMP && bytes[i + 1] === JUMP_CLEAR) continue;   /* nothing shows */
     if (b === ESC_JUMP && bytes[i + 1] === JUMP_ALONE) { acts = true; continue; }
     if (b === ESC_JUMP)  return { acts, goes: bytes[i + 1] - 1 };
@@ -1342,5 +1384,5 @@ if (typeof module !== 'undefined') module.exports = {
   irKeyChar, irHeard,
   base32, totpBlob, TOTP_MARK, TOTP_BYTES, FW_TOTP, nextSecond,
   BOARDS, BOARD_TAPKEY, boardOf, setBoard, getBoard,
-  JUMP_TONE, JUMP_SIGN, JUMP_REFUSE, TONE_REST, TONE_DUR, noteNumber, noteName,
+  JUMP_TONE, JUMP_SIGN, JUMP_REFUSE, SIGN_SLOTS, TONE_REST, TONE_DUR, noteNumber, noteName,
 };

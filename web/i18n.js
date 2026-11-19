@@ -423,6 +423,40 @@ en: {
                   + 'bytes in total: two bytes of overhead each, one byte per '
                   + 'keystroke, two per pause or repeat, four per {IR}, three '
                   + 'and two per note for a {tone}.',
+  'ref-sign':       'TapKey only: approves the SSH signature the agent is waiting for, '
+                  + 'with the key in slot 0 (or 1). With none waiting, the macro stops here, '
+                  + 'so a tone after it says it signed',
+  'ref-refuse':     'TapKey only: turns down the signature the agent is waiting for. '
+                  + 'With none waiting, the macro stops here',
+  'sg-summary':     'SSH keys',
+  'sg-why':         'TapKey signs for the garmin SSH agent: the agent asks, and a code '
+                  + 'with {sign 0} approves. The keys are made on the board and never '
+                  + 'leave it; they are kept wrapped with a share that only the agent '
+                  + 'holds, and stay locked after each plug-in until the agent gives it. '
+                  + 'A firmware update erases them.',
+  'sg-read-failed': 'Could not read the signer: {msg}',
+  'sg-slot-key':    'Slot {slot}:',
+  'sg-copy':        'copy the public key',
+  'sg-copied':      'Slot {slot}\'s public key is copied: paste it into '
+                  + 'authorized_keys, or an allowed-signers file.',
+  'sg-slot-locked': 'Slot {slot}: a key, locked until the agent gives the board its share.',
+  'sg-slot-empty':  'Slot {slot}: empty.',
+  'sg-make':        'make a key',
+  'sg-slot-empty-noshare': 'Slot {slot}: empty. A key can be made here once the agent '
+                  + 'has given the board its share: start the agent, and plug the board '
+                  + 'in again.',
+  'sg-no-share':    'The agent has not given the board its share since it was plugged in.',
+  'sg-pending':     'A signature request is waiting for a tap.',
+  'sg-pool':        'The random number pool is not ready yet: no key or signature until it is.',
+  'sg-making':      'Making the key — a second or two…',
+  'sg-make-failed': 'The key did not come: try again, or look with tools/tksign.py status.',
+  'sg-made':        'Slot {slot} has a new key, {fp}. Copy its public key to where it '
+                  + 'will be used.',
+  'fw-keys':        'This update erases the SSH keys in slot {slots}. Their public keys '
+                  + 'stop working wherever they were installed, and new keys must be '
+                  + 'made and installed again.',
+  'fw-keys-sure':   'I understand: the SSH keys are erased for good.',
+  'fw-keys-tick':   'Tick the box first: this update erases the SSH keys.',
   'ref-tone':       'TapKey only: a tune on its beeper. A note is a letter, a # '
                   + 'or b, and an octave (A4 is 440 Hz), R a rest, and :22 how '
                   + 'long, in hundredths of a second; a bare number sets the '
@@ -639,6 +673,9 @@ en: {
   'totp-blob':      'a {totp @...} must be 80 hex digits: it was changed since it was read from the board',
   'totp-base32':    '{totp {what}}: a secret is base32, letters A-Z and digits 2-7, as an authenticator app shows it',
   'totp-empty':     '{totp} needs the secret: {totp ABCD EFGH ...}',
+  'sign-board':     '{sign} and {refuse} answer TapKey\'s signer, and this is a '
+                  + '{board} board, which has none: they cannot be written here',
+  'sign-slot':      '{{what}}: the key slot is a number from 0 to {max}, as in {sign 0}',
   'tone-board':     '{tone} plays on TapKey\'s beeper, and this is a {board} '
                   + 'board, which has none: it cannot be written here',
   'tone-empty':     '{tone} needs notes: {tone C5 E5 G5:50}',
@@ -1072,6 +1109,41 @@ pt: {
                   + 'cada, um byte por tecla, dois por pausa ou '
                   + 'repetição, quatro por {IR}, três e mais dois por nota '
                   + 'num {tone}.',
+  'ref-sign':       'só no TapKey: aprova a assinatura SSH que o agente está esperando, '
+                  + 'com a chave da posição 0 (ou 1). Se nenhuma estiver esperando, a macro '
+                  + 'para aqui, e assim um tom depois dela diz que assinou',
+  'ref-refuse':     'só no TapKey: recusa a assinatura que o agente está esperando. '
+                  + 'Se nenhuma estiver esperando, a macro para aqui',
+  'sg-summary':     'Chaves SSH',
+  'sg-why':         'O TapKey assina para o agente SSH garmin: o agente pede, e um código '
+                  + 'com {sign 0} aprova. As chaves são criadas no dispositivo e nunca '
+                  + 'saem dele; ficam cifradas com uma parte que só o agente tem, e '
+                  + 'bloqueadas depois de cada conexão até o agente entregá-la. '
+                  + 'Uma atualização do firmware as apaga.',
+  'sg-read-failed': 'Não foi possível ler o assinador: {msg}',
+  'sg-slot-key':    'Posição {slot}:',
+  'sg-copy':        'copiar a chave pública',
+  'sg-copied':      'A chave pública da posição {slot} foi copiada: cole-a no '
+                  + 'authorized_keys, ou num arquivo de assinantes permitidos.',
+  'sg-slot-locked': 'Posição {slot}: uma chave, bloqueada até o agente entregar a sua parte.',
+  'sg-slot-empty':  'Posição {slot}: vazia.',
+  'sg-make':        'criar uma chave',
+  'sg-slot-empty-noshare': 'Posição {slot}: vazia. Dá para criar uma chave aqui depois que '
+                  + 'o agente entregar a sua parte: inicie o agente e conecte o '
+                  + 'dispositivo de novo.',
+  'sg-no-share':    'O agente ainda não entregou a sua parte desde que o dispositivo foi conectado.',
+  'sg-pending':     'Um pedido de assinatura está esperando um toque.',
+  'sg-pool':        'O gerador de números aleatórios ainda não está pronto: nada de chave '
+                  + 'nem assinatura até estar.',
+  'sg-making':      'Criando a chave — um ou dois segundos…',
+  'sg-make-failed': 'A chave não veio: tente de novo, ou veja com tools/tksign.py status.',
+  'sg-made':        'A posição {slot} tem uma chave nova, {fp}. Copie a chave pública '
+                  + 'para onde ela vai ser usada.',
+  'fw-keys':        'Esta atualização apaga as chaves SSH da posição {slots}. As chaves '
+                  + 'públicas deixam de funcionar onde estiverem instaladas, e é preciso '
+                  + 'criar e instalar chaves novas.',
+  'fw-keys-sure':   'Entendo: as chaves SSH são apagadas para sempre.',
+  'fw-keys-tick':   'Marque a caixa antes: esta atualização apaga as chaves SSH.',
   'ref-tone':       'só no TapKey: uma melodia no seu bipe. Uma nota é uma letra, '
                   + 'um # ou b, e uma oitava (A4 é 440 Hz), R uma pausa, e :22 '
                   + 'quanto dura, em centésimos de segundo; um número sozinho '
@@ -1289,6 +1361,9 @@ pt: {
   'totp-blob':      'um {totp @...} precisa ter 80 dígitos hexadecimais: foi alterado depois de lido do dispositivo',
   'totp-base32':    '{totp {what}}: um segredo é base32, letras A-Z e dígitos 2-7, como o aplicativo autenticador mostra',
   'totp-empty':     '{totp} precisa do segredo: {totp ABCD EFGH ...}',
+  'sign-board':     '{sign} e {refuse} respondem ao assinador do TapKey, e esta é uma '
+                  + 'placa {board}, que não tem um: não podem ser gravados aqui',
+  'sign-slot':      '{{what}}: a posição da chave é um número de 0 a {max}, como em {sign 0}',
   'tone-board':     '{tone} toca no bipe do TapKey, e esta é uma placa {board}, '
                   + 'que não tem um: não pode ser gravado aqui',
   'tone-empty':     '{tone} precisa de notas: {tone C5 E5 G5:50}',

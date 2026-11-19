@@ -705,6 +705,10 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
           'TapKey\'s password');
     const app = fsx.readFileSync(pathx.join(TK, 'app/tapkey.c'), 'utf8');
     check(/#define\s+JUMP_TONE\s+0xF0/.test(app) && t.JUMP_TONE === 0xF0, 'JUMP_TONE');
+    check(/#define\s+JUMP_SIGN\s+0xEF/.test(app) && t.JUMP_SIGN === 0xEF, 'JUMP_SIGN');
+    check(/#define\s+JUMP_REFUSE\s+0xEE/.test(app) && t.JUMP_REFUSE === 0xEE, 'JUMP_REFUSE');
+    const lay = fsx.readFileSync(pathx.join(TK, 'core/layout.h'), 'utf8');
+    check(new RegExp('#define\\s+TK_KEY_SLOTS\\s+' + t.SIGN_SLOTS + '\\b').test(lay), 'TK_KEY_SLOTS');
   } else {
     console.log('  (../TapKey is not here: its headers not compared)');
   }
@@ -829,6 +833,56 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
   made.push(t.JUMP_CLEAR, t.JUMP_ALONE, t.SECRET_QUIET, t.SECRET_LOUD);
   check(!made.some(v => [t.JUMP_TONE, t.JUMP_SIGN, t.JUMP_REFUSE].includes(v)),
         'a jump lands on a code set aside');
+
+  console.log('15. {sign N} and {refuse}: TapKey\'s only');
+  t.setBoard('digimacro');
+  for (const text of ['{sign 0}', '{refuse}', 'a{sign 1}b'])
+    check(/TapKey's signer/.test(errOf(() => t.encodeMacro(text)) || ''), `DigiMacro takes ${text}`);
+  /* on DigiMacro, 0x81 EF is a two-byte escape, as it was */
+  check(JSON.stringify(t.unpackTable([0x00, 0x81, 0xEF, 0x05, 0x00, 0xFF]))
+        === JSON.stringify([['.', [0x81, 0xEF, 0x05]]]), 'DigiMacro\'s walk changed');
+  t.setBoard('tapkey');
+  check(same(t.encodeMacro('{sign 0}'), [0x81, 0xEF, 1]), '{sign 0}');
+  check(same(t.encodeMacro('{SIGN 1}'), [0x81, 0xEF, 2]), '{sign 1}');
+  check(same(t.encodeMacro('{refuse}'), [0x81, 0xEE]), '{refuse}');
+  for (const text of ['{sign 0}{tone E6:22 A6:22}', '{refuse}{tone E4:30}', 'x{sign 1}ok',
+                      '{sign 0}{goto -}', 'pin{sign 0}{tone A4}']) {
+    const bytes = t.encodeMacro(text);
+    const back = t.decodeMacro(bytes);
+    check(back === text, `${text} reads back as ${back}`);
+    check(same(t.encodeMacro(back), bytes), `${text}: its bytes change on the way back`);
+  }
+  for (const [text, key] of [['{sign}', 'from 0 to 1'], ['{sign 2}', 'from 0 to 1'],
+                             ['{sign -1}', 'from 0 to 1'], ['{sign x}', 'from 0 to 1'],
+                             ['{sign 0.5}', 'from 0 to 1'], ['{refuse 0}', 'not a key|key']])
+    check(new RegExp(key).test(errOf(() => t.encodeMacro(text)) || ''),
+          `${text}: ${errOf(() => t.encodeMacro(text))}`);
+  check(errOf(() => t.encodeMacro('{sign 0}{3}')) !== null, 'a count after {sign}');
+  /* the slot byte is stepped over: {sign 0}'s 1 is not a keystroke, and a
+     table with them reads back */
+  {
+    const rows = [{ code: '.-', text: '{sign 0}{tone E6:22 A6:22}' },
+                  { code: '-.', text: '{refuse}{tone E4:30}' },
+                  { code: '..', text: '{sign 1}{goto .-}' }];
+    const tbl = t.encodeTable(rows);
+    const backRows = t.decodeTable(tbl);
+    check(backRows.length === 3 && backRows.every((r, i) => r.text === rows[i].text),
+          `a table with {sign} reads back otherwise: ${JSON.stringify(backRows)}`);
+    check(JSON.stringify(t.unpackTable([0x00, 0x81, 0xEF, 0x01, 0x05, 0x00, 0xFF]))
+          === JSON.stringify([['.', [0x81, 0xEF, 0x01, 0x05]]]), 'TapKey\'s walk, {sign 0}');
+  }
+  /* a loop through {sign} ends: it stops when nothing waits */
+  check(errOf(() => t.encodeTable([{ code: '.', text: '{sign 0}{goto .}' }])) === null,
+        'a loop through {sign} refused as empty');
+  check(t.macroWarnings(t.encodeMacro('{sign 0}')).length === 0, '{sign} warned of');
+  {
+    const key = Uint8Array.from({ length: 16 }, (_, i) => 0x50 + i);
+    const rows = [{ code: '.', text: 'x{secret}{sign 1}{tone A4:10}' }];
+    const ee = new Uint8Array(960).fill(0xFF);
+    ee.set(t.encodeTable(rows, { key }));
+    ee.set(t.keyCheck(key), tk.checkAddr);
+    check(t.decodeTable(ee, key)[0].text === rows[0].text, 'a {sign} in a secret does not read back');
+  }
   t.setBoard('digimacro');
 }
 

@@ -23,6 +23,18 @@
  * (v2's host keys, sixteen digits, are for {host}, which firmware 16 has no
  * more: such a line is skipped, with a word.)
  *
+ * TapKey boards too (../TapKey): the same protocol on an ATmega32U4, known
+ * by their names, "postcogito.org TapKey", and their serial, the chip's own
+ * twenty digits. The page cannot see that serial -- WebHID does not show
+ * it -- so its key file says TAPKEY instead:
+ *
+ *      TAPKEY 0123456789abcdef0123456789abcdef
+ *
+ * A TapKey board takes the line with its own serial if there is one, and
+ * otherwise whichever TAPKEY line it proves it holds: PROVE tells, and a key
+ * that is not its own is never sent. Rename the line to the serial (sysfs's
+ * HID_UNIQ; tools/tk.py in ../TapKey) to tie it to one board.
+ *
  * by default ~/.config/digimacro/host.key on Linux and
  * %APPDATA%\digimacro\host.key on Windows, and it should be readable by you
  * alone. No library either way: hidraw on Linux, which needs the udev rule in
@@ -75,8 +87,10 @@
    sent its serial cut short, as "postcogi", and matches no key: move it to v2. */
 #define SERIAL_PREFIX   "postcogito.org:"
 #define OLD_NAME        "digimacro.postcogito.org DigiMacro"
+#define TAPKEY_NAME     "postcogito.org TapKey"
+#define TAPKEY_ANY      "TAPKEY"        /* the page's line for a TapKey */
 
-struct key { char serial[16]; unsigned char key[KEY_LEN]; int last; };
+struct key { char serial[32]; unsigned char key[KEY_LEN]; int last; };
 static struct key keys[MAX_BOARDS];
 static int nkeys;
 
@@ -149,12 +163,14 @@ static struct key *key_for(const char *serial)
     return NULL;
 }
 
-/* The board's own digits, if this is a DigiMacro at all; NULL if not. */
+/* The board's own digits, if this is a DigiMacro or a TapKey at all; NULL
+   if not. */
 static const char *digits_of(const char *serial, const char *name)
 {
     size_t n = strlen(SERIAL_PREFIX);
     if (!strncmp(serial, SERIAL_PREFIX, n)) return serial + n;
     if (!strcmp(name, OLD_NAME)) return serial;
+    if (!strcmp(name, TAPKEY_NAME) && *serial) return serial;
     return NULL;
 }
 
@@ -240,6 +256,29 @@ out:
     return r;
 }
 
+#define NO_KEY      (-4)            /* no line for this board */
+
+/* The key for one board: its own line, or for a TapKey without one, each
+   TAPKEY line in turn until one proves to be its. *used says which line
+   answered for it, for report(). */
+static int serve(port *p, const char *digits, int tapkey, struct key **used)
+{
+    struct key *own = key_for(digits);
+    int r = NO_KEY;
+
+    *used = NULL;
+    for (int i = -1; i < nkeys; i++) {
+        struct key *k = i < 0 ? own
+                      : !own && tapkey && !strcasecmp(keys[i].serial, TAPKEY_ANY) ? &keys[i]
+                      : NULL;
+        if (!k) continue;
+        *used = k;
+        r = give_key(p, k->key);
+        if (r != IMPOSTOR) break;       /* a TAPKEY line not its own: the next */
+    }
+    return r;
+}
+
 /* ---- Linux: hidraw ------------------------------------------------------ */
 #ifndef _WIN32
 
@@ -271,13 +310,17 @@ static uint32_t next_second(void)
     return (uint32_t)t.tv_sec;
 }
 
-static int send_key(const char *dev, const unsigned char *key)
+static int send_key(const char *dev, const char *digits, int tapkey, struct key **used)
 {
     port p = { open(dev, O_RDWR) };
     int r;
 
-    if (p.fd < 0) return UNREACHED;
-    r = give_key(&p, key);
+    *used = key_for(digits);
+    if (p.fd < 0) {
+        if (!*used && tapkey) *used = key_for(TAPKEY_ANY);
+        return *used ? UNREACHED : NO_KEY;
+    }
+    r = serve(&p, digits, tapkey, used);
     close(p.fd);
     return r;
 }
@@ -313,21 +356,21 @@ static int sweep(int verbose)
         if (!ours || !(digits = digits_of(serial, name))) continue;
         seen++;
 
-        struct key *k = key_for(digits);
-        if (!k) {
+        struct key *k;
+        snprintf(path, sizeof path, "/dev/%s", e->d_name);
+        int r = send_key(path, digits, !strcmp(name, TAPKEY_NAME), &k);
+        if (r == NO_KEY) {
             if (verbose) fprintf(stderr, "%s: no key for this board\n", digits);
             bad = 1;
             continue;
         }
-        snprintf(path, sizeof path, "/dev/%s", e->d_name);
-        int r = send_key(path, k->key);
         if (r == UNREACHED && (verbose || r != k->last))
             fprintf(stderr, "%s: %s: %s\n", digits, path, strerror(errno));
         if (r != TRUSTED) bad = 1;
         report(k, digits, r, verbose);
     }
     closedir(d);
-    if (!seen && verbose) fprintf(stderr, "no DigiMacro plugged in\n");
+    if (!seen && verbose) fprintf(stderr, "no DigiMacro or TapKey plugged in\n");
     return bad ? 1 : seen ? 0 : 2;
 }
 
@@ -469,16 +512,15 @@ static int sweep(int verbose)
         if (!(digits = digits_of(serial, name))) { CloseHandle(h); continue; }
         seen++;
 
-        struct key *k = key_for(digits);
-        if (!k) {
+        port p = { h };
+        struct key *k;
+        int r = serve(&p, digits, !strcmp(name, TAPKEY_NAME), &k);
+        if (r == NO_KEY) {
             if (verbose) fprintf(stderr, "%s: no key for this board\n", digits);
             bad = 1;
             CloseHandle(h);
             continue;
         }
-
-        port p = { h };
-        int r = give_key(&p, k->key);
         if (r == UNREACHED && (verbose || r != k->last))
             fprintf(stderr, "%s: error %lu\n", digits, GetLastError());
         if (r != TRUSTED) bad = 1;
@@ -486,7 +528,7 @@ static int sweep(int verbose)
         CloseHandle(h);
     }
     SetupDiDestroyDeviceInfoList(set);
-    if (!seen && verbose) fprintf(stderr, "no DigiMacro plugged in\n");
+    if (!seen && verbose) fprintf(stderr, "no DigiMacro or TapKey plugged in\n");
     return bad ? 1 : seen ? 0 : 2;
 }
 

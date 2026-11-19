@@ -197,6 +197,13 @@ en: {
                   + 'serial number. A restore installs whatever the file holds, '
                   + 'power-on macro included, so only restore backups you made. '
                   + 'Press Restore again to go ahead.',
+  'bk-restored':    'Restored, and read back.',
+  'bk-other-board': 'That backup is from a {file} board, and this is a {board}: '
+                  + 'their memory is laid out differently, so it cannot be '
+                  + 'restored here.',
+  'board-unknown':  'This board says it is core {core}, board {board}, which '
+                  + 'this page does not know: it is left alone rather than '
+                  + 'written to with the wrong map. A newer page may know it.',
   'bk-restored-replug': 'Restored, and read back. Unplug the board and plug '
                   + 'it back in, so that the restored serial number takes effect.',
   'bk-restarting':  'Restored, and read back. The board is restarting, to come '
@@ -256,7 +263,7 @@ en: {
   'key-mismatch':   'the key check read back differently from what was written',
   'key-wait-saved': 'Saved: the key is held for {wait} after it is sent.',
   'key-wait-bad':   'The time runs from 10 to 2400 seconds, in steps of ten.',
-  'key-file-comment': 'DigiMacro key for board {serial}: add this line to '
+  'key-file-comment': '{board} key for board {serial}: add this line to '
                   + '~/.config/digimacro/host.key, or on Windows to '
                   + '%APPDATA%\\digimacro\\host.key',
   'sealed':         '🔒 then a secret, {n} keystrokes: load the key file to see '
@@ -412,9 +419,14 @@ en: {
   'code-guess':     'Sixty-two codes exist, so a table that uses many of them '
                   + 'is easier to guess — which is what the lockout is for.',
   'code-morse':     'Morse code, for codes easy to remember:',
-  'ref-packed':     'Macros are packed end to end, so the only limit is 480 '
+  'ref-packed':     'Macros are packed end to end, so the only limit is {max} '
                   + 'bytes in total: two bytes of overhead each, one byte per '
-                  + 'keystroke, two per pause or repeat, four per {IR}.',
+                  + 'keystroke, two per pause or repeat, four per {IR}, three '
+                  + 'and two per note for a {tone}.',
+  'ref-tone':       'TapKey only: a tune on its beeper. A note is a letter, a # '
+                  + 'or b, and an octave (A4 is 440 Hz), R a rest, and :22 how '
+                  + 'long, in hundredths of a second; a bare number sets the '
+                  + 'length of the notes after it that say none (25 to start)',
   'ref-layout':     'The board sends key presses, not letters, so what appears '
                   + 'is decided by the keyboard layout of the machine it is '
                   + 'plugged into — which is what the keyboard setting beside '
@@ -437,7 +449,7 @@ en: {
                   + 'github.com/marcocarnut/DigiMacro, is that rule: copy it into /etc/udev/rules.d, run "sudo udevadm control '
                   + '--reload", then unplug the board and plug it back in.',
   'connect-failed': 'could not connect: {msg}',
-  connected:        'connected — firmware {fw}{state}, protocol {proto}',
+  connected:        '{board} connected — firmware {fw}{state}, protocol {proto}',
   'fw-link-update': '(update…)',
   'fw-link-core':   '(a new core, and firmware {fw}…)',
   'fw-link-available': '(update available)',
@@ -457,6 +469,7 @@ en: {
                   + 'chip',
   'hd-eesave':      'EESAVE unprogrammed: erasing the chip erases the EEPROM too',
   'hd-dwen':        'debugWIRE off',
+  'hd-jtag':        'JTAG and on-chip debugging off',
   'fw-how-v2':      'The board writes the new firmware itself, over the same '
                   + 'connection, and restarts into it: no bootloader, no second '
                   + 'picker, no driver. It needs the hold, and the password if '
@@ -501,21 +514,21 @@ en: {
   'cu-not-held':    'the page at {at} did not read back as written',
   'cu-commit-refused': 'the board would not start the new firmware: it did not '
                   + 'check out',
-  'rec-summary':    'DigiMacro is not running on this board',
+  'rec-summary':    '{board} is not running on this board',
   'rec-pass-refused': 'The board said no: the password is wrong, or came within '
                   + 'a second of a wrong one. Try again in a moment.',
-  'rec-none':       'The board\'s core is running, with no DigiMacro on top of '
+  'rec-none':       'The board\'s core is running, with no {board} on top of '
                   + 'it: either this is a first install, or an update was cut '
                   + 'off half way. Either way, it picks up from here.',
-  'rec-halted':     'DigiMacro stopped answering, or crashed, and the board reset '
+  'rec-halted':     '{board} stopped answering, or crashed, and the board reset '
                   + 'it, so the core did not start it again. Install it again '
                   + 'from here -- or unplug the board and plug it back in, to '
                   + 'give it another try.',
   'rec-updating':   'The board is in the middle of an update. If none is running '
                   + 'here, it was cut off: install again.',
   'rec-pass':       'The board has a password: give it, to install.',
-  'rec-install':    'Install DigiMacro {fw}',
-  'rec-no-fw':      'This page has no DigiMacro for this board\'s core.',
+  'rec-install':    'Install {board} {fw}',
+  'rec-no-fw':      'This page has no {board} for this board\'s core.',
   'hd-pass':        'a password set: without one, anyone can put firmware on '
                   + 'the board that reads it out',
   'hd-why-v2':      'A board keeps its secrets only as well as it is hardened: '
@@ -626,6 +639,14 @@ en: {
   'totp-blob':      'a {totp @...} must be 80 hex digits: it was changed since it was read from the board',
   'totp-base32':    '{totp {what}}: a secret is base32, letters A-Z and digits 2-7, as an authenticator app shows it',
   'totp-empty':     '{totp} needs the secret: {totp ABCD EFGH ...}',
+  'tone-board':     '{tone} plays on TapKey\'s beeper, and this is a {board} '
+                  + 'board, which has none: it cannot be written here',
+  'tone-empty':     '{tone} needs notes: {tone C5 E5 G5:50}',
+  'tone-note':      '{tone}: "{what}" is not a note -- a letter A to G, a # or '
+                  + 'b, and an octave, as in C#5, or R for a rest',
+  'tone-dur':       '{tone}: "{what}" -- a length runs from 1 to 255, in '
+                  + 'hundredths of a second',
+  'tone-long':      '{tone}: {n} notes, and at most {max} fit in one',
   'totp-opaque':    'Holds a {totp}: what is stored cannot be turned back into the secret. Keep it, or type a new secret to change it.',
   'clock-failed':   'The board refused the time, so a {totp} will type 000000 until it is set.',
   'totp-old-firmware': 'A {totp} needs firmware 19 or newer, and this board has {fw}.',
@@ -819,6 +840,14 @@ pt: {
                   + 'novo para continuar. Uma restauração instala o que houver no '
                   + 'arquivo, macro de inicialização inclusive, então só restaure '
                   + 'cópias feitas por você.',
+  'bk-restored':    'Restaurada, e lida de volta.',
+  'bk-other-board': 'Essa cópia é de uma placa {file}, e esta é uma {board}: a '
+                  + 'memória das duas é organizada de outro jeito, então ela não '
+                  + 'pode ser restaurada aqui.',
+  'board-unknown':  'Esta placa diz ser o núcleo {core}, placa {board}, que esta '
+                  + 'página não conhece: ela fica como está, em vez de ser '
+                  + 'gravada com o mapa errado. Uma página mais nova pode '
+                  + 'conhecê-la.',
   'bk-restored-replug': 'Restaurada, e lida de volta. Desconecte a placa e '
                   + 'conecte de novo, para o número de série restaurado valer.',
   'bk-restarting':  'Restaurada, e lida de volta. A placa está reiniciando, para '
@@ -877,7 +906,7 @@ pt: {
   'key-mismatch':   'a verificação da chave lida de volta é diferente da gravada',
   'key-wait-saved': 'Salvo: a chave fica guardada por {wait} depois de enviada.',
   'key-wait-bad':   'O tempo vai de 10 a 2400 segundos, de dez em dez.',
-  'key-file-comment': 'chave DigiMacro da placa {serial}: acrescente esta linha '
+  'key-file-comment': 'chave {board} da placa {serial}: acrescente esta linha '
                   + 'a ~/.config/digimacro/host.key, ou no Windows a '
                   + '%APPDATA%\\digimacro\\host.key',
   'sealed':         '🔒 e então um segredo, {n} teclas: carregue o arquivo da '
@@ -1039,9 +1068,15 @@ pt: {
                   + 'que serve o bloqueio.',
   'code-morse':     'Código Morse, para códigos fáceis de lembrar:',
   'ref-packed':     'As macros ficam empacotadas uma após a outra, então o '
-                  + 'único limite são 480 bytes no total: dois bytes extras '
+                  + 'único limite são {max} bytes no total: dois bytes extras '
                   + 'cada, um byte por tecla, dois por pausa ou '
-                  + 'repetição, quatro por {IR}.',
+                  + 'repetição, quatro por {IR}, três e mais dois por nota '
+                  + 'num {tone}.',
+  'ref-tone':       'só no TapKey: uma melodia no seu bipe. Uma nota é uma letra, '
+                  + 'um # ou b, e uma oitava (A4 é 440 Hz), R uma pausa, e :22 '
+                  + 'quanto dura, em centésimos de segundo; um número sozinho '
+                  + 'define a duração das notas seguintes que não dizem a sua '
+                  + '(25 no começo)',
   'ref-layout':     'A placa envia pressionamentos de tecla, não letras, então '
                   + 'o que aparece é decidido pelo layout de teclado da '
                   + 'máquina em que ela está ligada — que é o que a opção de '
@@ -1065,7 +1100,7 @@ pt: {
                   + 'udevadm control --reload", depois desconecte e reconecte '
                   + 'a placa.',
   'connect-failed': 'não foi possível conectar: {msg}',
-  connected:        'conectada — firmware {fw}{state}, protocolo {proto}',
+  connected:        '{board} conectada — firmware {fw}{state}, protocolo {proto}',
   'fw-link-update': '(atualizar…)',
   'fw-link-core':   '(um novo núcleo, e o firmware {fw}…)',
   'fw-link-available': '(atualização disponível)',
@@ -1084,6 +1119,7 @@ pt: {
                   + 'consegue ler o chip',
   'hd-eesave':      'EESAVE não programado: apagar o chip apaga a EEPROM também',
   'hd-dwen':        'debugWIRE desligado',
+  'hd-jtag':        'JTAG e depuração no chip desligados',
   'fw-how-v2':      'A placa grava o novo firmware ela mesma, pela mesma '
                   + 'conexão, e reinicia nele: sem bootloader, sem segundo '
                   + 'seletor, sem driver. É preciso segurar o sensor, e dar a '
@@ -1129,21 +1165,21 @@ pt: {
   'cu-not-held':    'a página em {at} não foi lida de volta como gravada',
   'cu-commit-refused': 'a placa não iniciou o novo firmware: ele não foi '
                   + 'validado',
-  'rec-summary':    'O DigiMacro não está rodando nesta placa',
+  'rec-summary':    'O {board} não está rodando nesta placa',
   'rec-pass-refused': 'A placa recusou: a senha está errada, ou veio menos de um '
                   + 'segundo depois de uma errada. Tente de novo daqui a pouco.',
-  'rec-none':       'O núcleo da placa está rodando, sem o DigiMacro em cima '
+  'rec-none':       'O núcleo da placa está rodando, sem o {board} em cima '
                   + 'dele: ou esta é a primeira instalação, ou uma atualização '
                   + 'foi interrompida no meio. Em qualquer caso, continua daqui.',
-  'rec-halted':     'O DigiMacro parou de responder, ou travou, e a placa o '
+  'rec-halted':     'O {board} parou de responder, ou travou, e a placa o '
                   + 'reiniciou, então o núcleo não o iniciou de novo. Instale de '
                   + 'novo daqui -- ou desconecte a placa e conecte de novo, para '
                   + 'dar outra chance.',
   'rec-updating':   'A placa está no meio de uma atualização. Se nenhuma está '
                   + 'rodando aqui, ela foi interrompida: instale de novo.',
   'rec-pass':       'A placa tem senha: informe-a, para instalar.',
-  'rec-install':    'Instalar o DigiMacro {fw}',
-  'rec-no-fw':      'Esta página não tem DigiMacro para o núcleo desta placa.',
+  'rec-install':    'Instalar o {board} {fw}',
+  'rec-no-fw':      'Esta página não tem {board} para o núcleo desta placa.',
   'hd-pass':        'uma senha definida: sem ela, qualquer um pode gravar na '
                   + 'placa um firmware que a lê inteira',
   'hd-why-v2':      'Uma placa guarda seus segredos só na medida em que está '
@@ -1253,6 +1289,14 @@ pt: {
   'totp-blob':      'um {totp @...} precisa ter 80 dígitos hexadecimais: foi alterado depois de lido do dispositivo',
   'totp-base32':    '{totp {what}}: um segredo é base32, letras A-Z e dígitos 2-7, como o aplicativo autenticador mostra',
   'totp-empty':     '{totp} precisa do segredo: {totp ABCD EFGH ...}',
+  'tone-board':     '{tone} toca no bipe do TapKey, e esta é uma placa {board}, '
+                  + 'que não tem um: não pode ser gravado aqui',
+  'tone-empty':     '{tone} precisa de notas: {tone C5 E5 G5:50}',
+  'tone-note':      '{tone}: "{what}" não é uma nota -- uma letra de A a G, um # '
+                  + 'ou b, e uma oitava, como em C#5, ou R para uma pausa',
+  'tone-dur':       '{tone}: "{what}" -- uma duração vai de 1 a 255, em '
+                  + 'centésimos de segundo',
+  'tone-long':      '{tone}: {n} notas, e cabem no máximo {max} num só',
   'totp-opaque':    'Guarda um {totp}: o que está armazenado não pode ser convertido de volta no segredo. Mantenha-o, ou digite um novo segredo para alterá-lo.',
   'clock-failed':   'O dispositivo recusou o horário, então um {totp} vai digitar 000000 até que ele seja acertado.',
   'totp-old-firmware': 'Um {totp} precisa do firmware 19 ou mais novo, e este dispositivo tem o {fw}.',

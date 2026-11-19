@@ -213,6 +213,7 @@ A macro is text, with braces for what text cannot say:
  {click}  {right-click}       ...and its buttons; {hold}, {release} and the
                               right-hand ones are there too
  {clear}                      forget the lockout's wrong codes
+ {tone E6:22 R:3 F6:22}       TapKey only: a tune on its beeper (below)
 ```
 
 The board is also a mouse, for TVs and apps that a keyboard cannot fully
@@ -231,8 +232,15 @@ count counts whatever precedes it: one keystroke, one accented letter, or a
 bracketed group. A parenthesis is only a parenthesis unless a count follows
 the closing one.
 
+`{tone ...}` is for TapKey boards (below), which have a beeper: a note is
+its letter, a `#` or `b`, and its octave — `C4` is middle C, `A4` 440 Hz —
+`R` is a rest, and `:22` how long, in hundredths of a second, 1 to 255. A bare
+number sets the length of the notes after it that say none, 25 to start:
+`{tone 15 C5 E5 G5 C6:45}`. The page refuses one on a DigiMacro board.
+
 The editor encodes as you type, so a mistake is reported beside the macro
-that has it, and the byte budget — 480 in all — is always on screen. Nothing
+that has it, and the byte budget — 480 in all, 896 on TapKey — is always on
+screen. Nothing
 is written until every macro is valid.
 
 **Accented characters are the host's business, not the board's.** The board
@@ -1025,6 +1033,32 @@ the block (0, 0), which no secret's nonce can be.
 The three lockout counters are stored inverted, so an erased byte reads as
 zero. The reserved block is full: anything more will have to come out of the
 table. The clock is not here: it lives in RAM only.
+
+### TapKey
+
+TapKey is this firmware ported to an ATmega32U4 (a DFRobot Beetle), and the
+page drives it too. It speaks the same protocol, and its INFO says which it
+is: core version 6 in `[4]` (DigiMacro's cores are 5 and below) and `1` in
+`[20]`, which DigiMacro leaves 0. What differs:
+
+- **The EEPROM.** The table is `0x000`–`0x37F`, 896 bytes; the 32 bytes of
+  settings above are at `0x380`, each at the same offset as DigiMacro's from
+  `0x1E0` — except that the serial number's four bytes are unused, the USB
+  serial being the chip's own. `0x3A0`–`0x3BF` are TapKey's own settings;
+  from `0x3C0` READ gives `0xFF` and WRITE does nothing. The page takes every
+  address from the board's profile (`BOARDS` in `web/table.js`), and a
+  backup records which kind it came from and goes back onto that kind only.
+- **`{tone}`**: `0x81 0xF0 n`, then n pairs of a MIDI note (1–127, or `0x80`
+  for a rest) and a length in hundredths of a second. The walk steps over the
+  pairs whole. `0x81 0xEF` and `0x81 0xEE` are set aside for TapKey's
+  `{sign}` and `{refuse}`.
+- **Updates.** The app is `0x0000`–`0x7000` in pages of 128 bytes, each sent
+  as four quarters; after the fourth the report reads 0 until the core has
+  written and verified the page, and then echoes PAGE at its address (or
+  refuses it). The first page goes last, as here. There is no FREAD, no core
+  update and no way back to a Digispark: the page offers TapKey's own
+  `web/firmware/tapkey.hex` and nothing else to a TapKey, and never that to a
+  DigiMacro.
 
 ## Building
 

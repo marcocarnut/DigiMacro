@@ -82,8 +82,141 @@ const irHeard = text => {
    {IR} four, any other escape two. Everything that walks a macro walks it
    with this, since an argument can be any byte at all. */
 const escStep = (b, i) => b[i] === ESC_IR ? (b[i + 1] === TOTP_MARK ? 2 + TOTP_BYTES : 4)
+                     : isTone(b, i) ? 3 + 2 * (b[i + 2] || 0)
                      : (b[i] & 0x7F) < 0x04 && b[i] !== ESC_MARK ? 2 : 1;
 const isTotp = (b, i) => b[i] === ESC_IR && b[i + 1] === TOTP_MARK;
+
+/* ==================================================================== */
+/* Boards                                                               */
+/* ==================================================================== */
+
+/* Two boards speak this protocol: DigiMacro on a Digispark's ATtiny85, and
+ * TapKey, the same app ported to an ATmega32U4 (a DFRobot Beetle). TapKey's
+ * INFO says so in [20], which DigiMacro leaves 0, and its core version in [4]
+ * is 6, where DigiMacro's cores are 5 and below. What differs for the page:
+ *
+ *   where things are in EEPROM -- TapKey's table is 896 bytes, and the same
+ *   32 bytes of settings, each at its offset, come after it at 0x380;
+ *
+ *   {tone}, which only TapKey has a beeper for;
+ *
+ *   the firmware it takes, and how (coreupdate.js).
+ *
+ * The settings block's fields, as offsets from its start: the serial (unused
+ * on TapKey, whose USB serial is the chip's own), the key's check value, the
+ * lockout's six bytes, how long a key is held, the power-on macro and the
+ * password. Everything that reads or writes one of them goes through the
+ * profile chosen at connect, never a number of its own.
+ */
+const makeBoard = (kind, name, tableTop, settings, eeSize, extra) => ({
+  kind, name, tableTop, settings, eeSize,
+  serialAddr: settings, checkAddr: settings + 0x04, lockAddr: settings + 0x0C,
+  keyWaitAddr: settings + 0x12, autoAddr: settings + 0x13,
+  passAddr: settings + 0x14, passLen: 12, ...extra,
+});
+const BOARDS = {
+  digimacro: makeBoard('digimacro', 'DigiMacro', 0x1E0, 0x1E0, 512,
+                       { tone: false, serial: true }),
+  tapkey:    makeBoard('tapkey', 'TapKey', 0x380, 0x380, 0x3C0,
+                       { tone: true, serial: false }),
+};
+const BOARD_TAPKEY = 1;     /* INFO [20]: TapKey on a Beetle */
+
+/* Which board an INFO answer is from: a profile, or null for one this page
+   does not know -- a core above DigiMacro's that does not say TapKey. A v1
+   board (protocol 2) says its firmware in [4], not a core, and is DigiMacro. */
+function boardOf(info) {
+  if (info[3] < 3 || info[4] <= 5) return BOARDS.digimacro;
+  return info[20] === BOARD_TAPKEY ? BOARDS.tapkey : null;
+}
+
+let board = BOARDS.digimacro;
+function setBoard(b) { board = typeof b === 'string' ? BOARDS[b] || BOARDS.digimacro
+                                                     : b || BOARDS.digimacro; }
+function getBoard() { return board; }
+
+/* ==================================================================== */
+/* {tone}                                                               */
+/* ==================================================================== */
+
+/* TapKey's beeper, as the table holds it:
+ *
+ *      0x81 F0 n  (note dur) x n
+ *
+ * n notes, 1 to 255; a note a MIDI number, 1 to 127 (69 is A4, 440 Hz), or
+ * 0x80 for a rest; dur in hundredths of a second, 1 to 255. No byte is zero.
+ * 0x81 F0 is a jump to header 0xEF, which no macro can have, so DigiMacro's
+ * firmware would end the macro there -- but it would walk the notes as
+ * keystrokes, so a DigiMacro board is never given one. TapKey's walk steps
+ * over the 2n bytes whole, and so does escStep() on a TapKey board.
+ *
+ * As text: {tone E6:22 R:3 F6:22}. A note is its letter, a # or b, and its
+ * octave (C4 is middle C, A4 440 Hz); R is a rest; :22 is how long, in
+ * hundredths of a second. A bare number sets the length of the notes after
+ * it that say none -- {tone 15 C5 E5 G5 C6:45} -- and starts at 25.
+ */
+const JUMP_TONE   = 0xF0;
+const JUMP_SIGN   = 0xEF;   /* set aside for TapKey's {sign}... */
+const JUMP_REFUSE = 0xEE;   /* ...and {refuse}: nothing else may use them */
+const JUMP_RESERVED = [JUMP_TONE, JUMP_SIGN, JUMP_REFUSE];
+const TONE_REST = 0x80;
+const TONE_DUR  = 25;       /* the length of a note that says none */
+const TONE_MAX  = 255;
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const NOTE_STEP = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+
+const isTone = (b, i) => board.tone && b[i] === ESC_JUMP && b[i + 1] === JUMP_TONE;
+
+/* "E6", "C#4", "Bb3", "C-1" -> a MIDI number, or null */
+function noteNumber(s) {
+  const m = /^([a-g])([#b]?)(-1|\d)$/i.exec(s);
+  if (!m) return null;
+  const n = 12 * (+m[3] + 1) + NOTE_STEP[m[1].toLowerCase()]
+          + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+  return n >= 1 && n <= 127 ? n : null;
+}
+const noteName = n => n & 0x80 ? 'R' : NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 1);
+
+/* The text inside {tone ...} -> its bytes, 0x81 F0 n and the pairs */
+function toneBytes(body) {
+  const words = body.split(/[\s,]+/).filter(w => w);
+  if (!words.length) fail('tone-empty');
+  let dur = TONE_DUR;
+  const pairs = [];
+  const length = (v, w) => {
+    if (!/^\d+$/.test(v) || +v < 1 || +v > 255) fail('tone-dur', { what: w });
+    return +v;
+  };
+  for (const w of words) {
+    if (/^\d+$/.test(w)) { dur = length(w, w); continue; }
+    const m = /^([^:]+)(?::(.*))?$/.exec(w);
+    const note = /^r$/i.test(m[1]) ? TONE_REST : noteNumber(m[1]);
+    if (note === null) fail('tone-note', { what: w });
+    pairs.push(note, m[2] === undefined ? dur : length(m[2], w));
+  }
+  if (!pairs.length) fail('tone-empty');
+  if (pairs.length / 2 > TONE_MAX) fail('tone-long', { n: pairs.length / 2, max: TONE_MAX });
+  return [ESC_JUMP, JUMP_TONE, pairs.length / 2, ...pairs];
+}
+
+/* ...and back: the pairs (n of them, from b[i]) as text. The length most
+   notes have goes first, if three or more have it and it is not the default
+   already, so a tune reads as notes rather than numbers. */
+function toneText(b, i, n) {
+  const durs = [];
+  for (let k = 0; k < n; k++) durs.push(b[i + 2 * k + 1]);
+  const count = {};
+  for (const d of durs) count[d] = (count[d] || 0) + 1;
+  let common = TONE_DUR;
+  for (const d of durs) if (count[d] > (count[common] || 0)) common = d;
+  if (count[common] < 3) common = TONE_DUR;   /* two say it as short themselves */
+  const words = common === TONE_DUR ? [] : [String(common)];
+  for (let k = 0; k < n; k++) {
+    const d = durs[k];
+    words.push(noteName(b[i + 2 * k]) + (d === common ? '' : ':' + d));
+  }
+  return `{tone ${words.join(' ')}}`;
+}
 
 /* ==================================================================== */
 /* Secrets                                                              */
@@ -123,7 +256,8 @@ const SECRET_LOUD  = 0xFF;  /* ...and {secret!} */
 const JUMP_CLEAR   = 0xF7;  /* ...and {clear}: 0xF6 would be seven symbols */
 const JUMP_ALONE   = 0xF6;  /* ...and after ESC_MOD, those modifiers pressed
                                with no key: {Gui}. 0xF5 would be six */
-const CHECK_ADDR   = 0x1E4; /* the check value's eight bytes, in EEPROM */
+const CHECK_ADDR   = 0x1E4; /* the check value's eight bytes, in DigiMacro's
+                               EEPROM: a board's own is getBoard().checkAddr */
 const SECRET_MAX   = 255;   /* keystrokes in a secret */
 const isSecret = (b, i) => b[i] === ESC_JUMP &&
                            (b[i + 1] === SECRET_QUIET || b[i + 1] === SECRET_LOUD);
@@ -197,11 +331,11 @@ function openSecret(key, blob) {
   return i === p.length - 1 ? [...p.slice(0, -1)] : null;
 }
 
-const AUTO_ADDR  = 0x1F3;   /* the macro to type when the board is plugged
+const AUTO_ADDR  = 0x1F3;   /* DigiMacro's (a board's own: getBoard()): the macro to type when the board is plugged
                                in, as a header byte; anything impossible as
                                one means nothing is set */
 const AUTO_NONE  = 0xFF;
-const TABLE_TOP  = 0x1E0;   /* the firmware stops walking here: 480,
+const TABLE_TOP  = 0x1E0;   /* DigiMacro's (a board's own: getBoard()): the firmware stops walking here: 480,
                                leaving 32 for the serial number, the host
                                key, the lockout, the power-on macro and the
                                password */
@@ -328,6 +462,14 @@ const MSG = {
   'totp-base32':     p => `{totp ${p.what}}: a secret is base32, letters A-Z and `
                          + 'digits 2-7, as an authenticator app shows it',
   'totp-empty':      () => '{totp} needs the secret: {totp ABCD EFGH ...}',
+  'tone-board':      p => `{tone} plays on TapKey's beeper, and this is a ${p.board} `
+                         + 'board, which has none: it cannot be written here',
+  'tone-empty':      () => '{tone} needs notes: {tone C5 E5 G5:50}',
+  'tone-note':       p => `{tone}: "${p.what}" is not a note -- a letter A to G, `
+                         + 'a # or b, and an octave, as in C#5, or R for a rest',
+  'tone-dur':        p => `{tone}: "${p.what}" -- a length runs from 1 to 255, in `
+                         + 'hundredths of a second',
+  'tone-long':       p => `{tone}: ${p.n} notes, and at most ${p.max} fit in one`,
 };
 
 let translate = null;
@@ -721,6 +863,16 @@ function encodeMacro(text, seal = null) {
         continue;
       }
 
+      /* {tone ...}: TapKey's beeper. A DigiMacro board has none, and its
+         walk would read the notes as keystrokes. */
+      const tone = /^tone(?:\s+([^]*))?$/i.exec(body);
+      if (tone) {
+        if (!board.tone) fail('tone-board', { board: board.name });
+        unitAt = out.length;                    /* a tune can be repeated */
+        push(...toneBytes(tone[1] ?? ''));
+        continue;
+      }
+
       if (/^clear$/i.test(body)) {
         push(ESC_JUMP, JUMP_CLEAR);
         unitAt = -1;                            /* twice is once */
@@ -729,7 +881,10 @@ function encodeMacro(text, seal = null) {
 
       const go = /^goto\s+([.-]+|ir\d+)$/i.exec(body);
       if (go) {
-        push(ESC_JUMP, header(go[1]) + 1);
+        const h = header(go[1]);
+        /* no header leads to one, but say so where it would matter */
+        if (JUMP_RESERVED.includes(h + 1)) fail('not-a-code', { what: go[1] });
+        push(ESC_JUMP, h + 1);
         unitAt = -1;                            /* nothing after it runs */
         continue;
       }
@@ -861,6 +1016,13 @@ function decodeMacro(bytes, open = null) {
     if (isTotp(bytes, i)) {             /* the secret is not recoverable */
       out += `{totp @${[...bytes.slice(i + 2, i + 2 + TOTP_BYTES)].map(irHex).join('')}}`;
       i += 1 + TOTP_BYTES;
+      continue;
+    }
+
+    if (isTone(bytes, i)) {
+      const n = bytes[i + 2] || 0;
+      out += toneText(bytes, i + 3, n);
+      i += 2 + 2 * n;
       continue;
     }
 
@@ -1001,7 +1163,7 @@ function entryFate(bytes) {
     const b = bytes[i];
     /* what a secret does is not known here: count it as doing something */
     if (isSecret(bytes, i)) return { acts: true, goes: null };
-    if (isTotp(bytes, i)) { acts = true; continue; }
+    if (isTotp(bytes, i) || isTone(bytes, i)) { acts = true; continue; }
     if (b === ESC_JUMP && bytes[i + 1] === JUMP_CLEAR) continue;   /* nothing shows */
     if (b === ESC_JUMP && bytes[i + 1] === JUMP_ALONE) { acts = true; continue; }
     if (b === ESC_JUMP)  return { acts, goes: bytes[i + 1] - 1 };
@@ -1057,6 +1219,7 @@ function macroWarnings(bytes) {
     if (b === ESC_HOST && bytes[i + 1] === HOST_LOUD && shown)
       warn.push('host-late');
     if (isTotp(bytes, i)) { warn.push('totp-opaque'); shown = true; continue; }
+    if (isTone(bytes, i)) { shown = true; continue; }
     if (b === ESC_MARK || b === ESC_IR || b === ESC_MOD ||
         b === ESC_JUMP && bytes[i + 1] !== JUMP_ALONE ||
         b === ESC_HOST && bytes[i + 1] <= HOST_LOUD) continue;
@@ -1088,8 +1251,8 @@ function packTable(entries) {
     out.push(h, ...body, 0);
   }
   out.push(0xFF);
-  if (out.length > TABLE_TOP)
-    fail('too-big', { n: out.length, fits: TABLE_TOP });
+  if (out.length > board.tableTop)
+    fail('too-big', { n: out.length, fits: board.tableTop });
 
   /* A jump to a code that is not here ends the macro rather than doing
      something wrong, so this is a warning the firmware does not need -- but
@@ -1110,12 +1273,14 @@ function packTable(entries) {
 function unpackTable(bytes) {
   const entries = [];
   let i = 0;
-  while (i < bytes.length && i < TABLE_TOP) {
+  const top = board.tableTop;
+  while (i < bytes.length && i < top) {
     const h = bytes[i++];
     if ((h & 0x07) >= MAX_SYM) break;           /* 0xFF, or any impossible length */
     const body = [];
-    while (i < bytes.length && i < TABLE_TOP && bytes[i]) {
-      /* step as a walk does: an argument, or a {totp}'s forty, may be anything */
+    while (i < bytes.length && i < top && bytes[i]) {
+      /* step as a walk does: an argument, a {totp}'s forty or a {tone}'s
+         notes may be anything */
       const n = escStep(bytes, i);
       for (let k = 0; k < n && i < bytes.length; k++) body.push(bytes[i++]);
     }
@@ -1141,13 +1306,14 @@ function encodeTable(rows, { key = null, check = null } = {}) {
   return packTable(rows.map(r => [r.code, encodeMacro(r.text, seal)]));
 }
 
-/* `bytes` is the EEPROM from 0, through CHECK_ADDR if there are secrets for
-   `key` to open. */
+/* `bytes` is the EEPROM from 0, through the board's check value if there are
+   secrets for `key` to open. */
 function decodeTable(bytes, key = null) {
   const entries = unpackTable(bytes);
   let open = null;
   if (key && entries.some(([, body]) => hasSecret(body))) {
-    if (!sameBytes([...bytes.slice(CHECK_ADDR, CHECK_ADDR + 8)], [...keyCheck(key)]))
+    const at = board.checkAddr;
+    if (!sameBytes([...bytes.slice(at, at + 8)], [...keyCheck(key)]))
       fail('secret-wrong-key');
     open = blob => openSecret(key, blob);
   }
@@ -1175,4 +1341,6 @@ if (typeof module !== 'undefined') module.exports = {
   encodeMacro, decodeMacro, encodeTable, decodeTable, sampleRows,
   irKeyChar, irHeard,
   base32, totpBlob, TOTP_MARK, TOTP_BYTES, FW_TOTP, nextSecond,
+  BOARDS, BOARD_TAPKEY, boardOf, setBoard, getBoard,
+  JUMP_TONE, JUMP_SIGN, JUMP_REFUSE, TONE_REST, TONE_DUR, noteNumber, noteName,
 };

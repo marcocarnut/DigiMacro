@@ -1,6 +1,7 @@
 /* backup.js -- a board's whole EEPROM, saved to a file and put back.
  *
- * What is saved is the image itself, all 512 bytes: the table, the serial
+ * What is saved is the image itself, all 512 bytes (960 on TapKey: as far
+ * as READ reaches): the table, the serial
  * number, the key check, the lockout, the power-on macro and the password,
  * exactly as stored. That is the point of a backup -- after a hardened board
  * has been erased to update it, it comes back as the same board, Chrome's
@@ -25,6 +26,12 @@ const BACKUP_VERSION = 1;
 const BACKUP_MAP = 1;           /* the EEPROM layout this image follows; a
                                    firmware that moves things must change it */
 const SCRYPT = { N: 16384, r: 8, p: 8 };    /* BIP38's */
+
+/* Which board an image is from, and how big its image is. A DigiMacro's
+   backup says nothing -- it was the only kind when the format was made, and
+   its files stay as they were -- and any other says "board". An image goes
+   back only onto the kind it came from: the layouts differ (table.js, BOARDS). */
+const BACKUP_BOARDS = { digimacro: 512, tapkey: 0x3C0 };
 
 /* ---- scrypt (RFC 7914) ---------------------------------------------- */
 
@@ -124,8 +131,9 @@ async function aesKey(password, salt, k) {
    encryption so a file can be told apart from its neighbours; the serial is
    no secret, since every computer the board meets is told it. */
 async function makeBackup(image, password, meta) {
-  const head = { format: BACKUP_FORMAT, version: BACKUP_VERSION, map: BACKUP_MAP,
-                 serial: meta.serial, firmware: meta.firmware, saved: meta.saved };
+  const head = backupHead({ format: BACKUP_FORMAT, version: BACKUP_VERSION, map: BACKUP_MAP,
+                            serial: meta.serial, firmware: meta.firmware, saved: meta.saved,
+                            board: meta.board });
   if (password === null)
     return JSON.stringify({ ...head, image: b64(image) }, null, 1) + '\n';
 
@@ -143,7 +151,17 @@ async function makeBackup(image, password, meta) {
     image: b64(ct) }, null, 1) + '\n';
 }
 
-/* What is inside a file, without opening it: whether it wants a password. */
+/* The header as it is bound into the encryption: "board" only when it is
+   not DigiMacro, so DigiMacro's files read exactly as they always have. */
+function backupHead(f) {
+  const head = { format: f.format, version: f.version, map: f.map,
+                 serial: f.serial, firmware: f.firmware, saved: f.saved };
+  if (f.board && f.board !== 'digimacro') head.board = f.board;
+  return head;
+}
+
+/* What is inside a file, without opening it: whether it wants a password,
+   and which board it is from. */
 function readBackupHeader(text) {
   let f;
   try { f = JSON.parse(text); } catch (e) { throw new Error('backup-not-one'); }
@@ -151,7 +169,11 @@ function readBackupHeader(text) {
     throw new Error('backup-not-one');
   if (f.version !== BACKUP_VERSION || f.map !== BACKUP_MAP)
     throw new Error('backup-other-map');
-  return { encrypted: !!f.kdf, serial: f.serial, firmware: f.firmware, saved: f.saved };
+  const board = f.board === undefined ? 'digimacro' : f.board;
+  if (!Object.prototype.hasOwnProperty.call(BACKUP_BOARDS, board))
+    throw new Error('backup-other-map');
+  return { encrypted: !!f.kdf, serial: f.serial, firmware: f.firmware, saved: f.saved,
+           board };
 }
 
 /* The image, or an error whose message is a key in i18n.js: anything a
@@ -168,9 +190,10 @@ async function openBackup(text, password) {
 async function openBackupInner(text, password) {
   const h = readBackupHeader(text);
   const f = JSON.parse(text);
+  const size = BACKUP_BOARDS[h.board];
   if (!h.encrypted) {
     const image = unb64(f.image);
-    if (image.length !== 512) throw new Error('backup-not-one');
+    if (image.length !== size) throw new Error('backup-not-one');
     return image;
   }
   if (f.kdf.name !== 'scrypt' || f.cipher.name !== 'AES-256-GCM')
@@ -181,8 +204,7 @@ async function openBackupInner(text, password) {
   if (![N, r, p].every(Number.isInteger) || N < 2 || (N & (N - 1)) !== 0
       || r < 1 || p < 1 || N * r * p > SCRYPT.N * SCRYPT.r * SCRYPT.p)
     throw new Error('backup-not-one');      /* no dearer than this page makes */
-  const head = { format: f.format, version: f.version, map: f.map,
-                 serial: f.serial, firmware: f.firmware, saved: f.saved };
+  const head = backupHead(f);
   /* Decoded first, so that a file whose base64 is broken is "not a backup",
      not "wrong password": only the decryption itself means the latter. */
   const salt = unb64(f.kdf.salt), iv = unb64(f.cipher.iv), ct = unb64(f.image);
@@ -195,9 +217,10 @@ async function openBackupInner(text, password) {
   } catch (e) {
     throw new Error('backup-wrong-password');
   }
-  if (image.length !== 512) throw new Error('backup-not-one');
+  if (image.length !== size) throw new Error('backup-not-one');
   return image;
 }
 
 if (typeof module !== 'undefined')
-  module.exports = { scrypt, makeBackup, openBackup, readBackupHeader, SCRYPT };
+  module.exports = { scrypt, makeBackup, openBackup, readBackupHeader, SCRYPT,
+                     BACKUP_BOARDS };

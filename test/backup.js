@@ -89,6 +89,43 @@ const hex = b => Buffer.from(b).toString('hex');
     check(msg === want, `${text.slice(0, 30)}...: ${msg}`);
   }
 
+  console.log('7. a DigiMacro backup says nothing of boards, as before TapKey');
+  check(!('board' in JSON.parse(file)) && !('board' in JSON.parse(plain)),
+        'a DigiMacro backup names a board');
+  check(bk.readBackupHeader(file).board === 'digimacro', 'and reads as DigiMacro\'s');
+  const dm = await bk.makeBackup(image, null, { ...meta, board: 'digimacro' });
+  check(dm === plain, 'saying digimacro changes the file');
+
+  console.log('8. a TapKey backup: its 960 bytes, and its board, bound in');
+  const tk = new Uint8Array(bk.BACKUP_BOARDS.tapkey).map((_, i) => (i * 13 + 5) & 0xFF);
+  check(tk.length === 960, `TapKey's image is ${tk.length} bytes`);
+  const tkMeta = { serial: '', firmware: 17, saved: '2026-11-19', board: 'tapkey' };
+  const tkFile = await bk.makeBackup(tk, 'correct horse', tkMeta);
+  check(bk.readBackupHeader(tkFile).board === 'tapkey', 'it does not say TapKey');
+  check(hex(await bk.openBackup(tkFile, 'correct horse')) === hex(tk), 'encrypted round trip');
+  const tkPlain = await bk.makeBackup(tk, null, tkMeta);
+  check(hex(await bk.openBackup(tkPlain, null)) === hex(tk), 'plain round trip');
+  /* the board is in the additional data: a TapKey file cannot be passed off
+     as DigiMacro's, or the other way round */
+  const strip = JSON.parse(tkFile); delete strip.board;
+  msg = null;
+  try { await bk.openBackup(JSON.stringify(strip), 'correct horse'); } catch (e) { msg = e.message; }
+  check(msg === 'backup-wrong-password', `TapKey's file without its board: ${msg}`);
+  msg = null;
+  try { await bk.openBackup(JSON.stringify({ ...JSON.parse(file), board: 'tapkey' }), 'correct horse'); }
+  catch (e) { msg = e.message; }
+  check(msg === 'backup-wrong-password', `DigiMacro's file called TapKey's: ${msg}`);
+  /* in the clear, the size gives it away */
+  for (const [text, want] of [
+    [JSON.stringify({ ...JSON.parse(tkPlain), board: undefined }), 'backup-not-one'],
+    [JSON.stringify({ ...JSON.parse(plain), board: 'tapkey' }), 'backup-not-one'],
+    [JSON.stringify({ ...JSON.parse(plain), board: 'toaster' }), 'backup-other-map'],
+  ]) {
+    msg = null;
+    try { await bk.openBackup(text, null); } catch (e) { msg = e.message; }
+    check(msg === want, `${text.slice(-40)}: ${msg}`);
+  }
+
   console.log(fails ? '\nSOME CHECKS FAILED' : '\nall checks passed');
   process.exit(fails ? 1 : 0);
 })();

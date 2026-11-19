@@ -198,6 +198,9 @@ en: {
                   + 'power-on macro included, so only restore backups you made. '
                   + 'Press Restore again to go ahead.',
   'bk-restored':    'Restored, and read back.',
+  'bk-restored-other-chip': 'Restored. That backup came from board {from}, and this '
+                  + 'is {serial}: a TapKey keeps its own serial. If the key file has a line '
+                  + 'for {from}, change it to {serial} for this board.',
   'bk-other-board': 'That backup is from a {file} board, and this is a {board}: '
                   + 'their memory is laid out differently, so it cannot be '
                   + 'restored here.',
@@ -878,6 +881,9 @@ pt: {
                   + 'arquivo, macro de inicialização inclusive, então só restaure '
                   + 'cópias feitas por você.',
   'bk-restored':    'Restaurada, e lida de volta.',
+  'bk-restored-other-chip': 'Restaurado. Essa cópia veio da placa {from}, e esta é a '
+                  + '{serial}: um TapKey mantém o seu próprio número de série. Se o arquivo de '
+                  + 'chaves tiver uma linha para {from}, troque-a por {serial} para esta placa.',
   'bk-other-board': 'Essa cópia é de uma placa {file}, e esta é uma {board}: a '
                   + 'memória das duas é organizada de outro jeito, então ela não '
                   + 'pode ser restaurada aqui.',

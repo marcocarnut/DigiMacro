@@ -649,7 +649,7 @@ const F_FIRST_SECRET = 16;      /* the firmware that opens {secret} */
    client's key is held for (keyWaitAddr); and the board's serial number
    (serialAddr), which names the key file so a client can tell boards
    apart -- on DigiMacro only: TapKey's USB serial is the chip's own, and
-   the bytes there are unused;
+   the bytes there are unused (from app 22 its INFO says it: infoSerial);
 
    the lockout's six bytes (lockAddr), in the firmware's map: three settings,
    then three counters stored inverted so that an erased byte is a zero. */
@@ -1124,6 +1124,7 @@ async function connect(mayAsk, prefer = null) {
       dev = null; return;
     }
     setBoard(kind);
+    infoSerial = tapkeySerial(b);
     /* v2 (protocol 3) says the core's version in [4] and the firmware's in
        [13]; v1 says the firmware's in [4]. */
     core = coreInfo(b);
@@ -1757,6 +1758,17 @@ let secretKey = null;           /* this board's, given this session */
 let boardCheck = null;          /* the check value on the board */
 let keyWaitSaved = null;        /* how long a key is held, in tens of seconds */
 let serial = '';
+/* TapKey's serial is the chip's own, in its USB descriptor, which WebHID
+   does not show; from app 22 INFO says it too, in [21..30]: the signature
+   row's bytes, each spelled low digit first as the core spells the USB
+   serial (TapKey's core/layout.h, TK_INFO_SERIAL). '' before that. */
+let infoSerial = '';
+const FW_TK_SERIAL = 22;
+const tapkeySerial = info =>
+  boardOf(info) === BOARDS.tapkey && info[13] >= FW_TK_SERIAL && info[12] & 1
+    ? [...info.slice(21, 31)].map(c => ((c & 15).toString(16) + (c >> 4).toString(16)))
+                             .join('').toUpperCase()
+    : '';
 
 const hexOf = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
 const keySet = () => !!boardCheck && boardCheck.some(b => b !== 0xFF);
@@ -1773,8 +1785,7 @@ async function keyRead() {
     serial = ((sb[0] | sb[1] << 8 | sb[2] << 16 | sb[3] << 24) >>> 0)
              .toString(16).toUpperCase().padStart(8, '0');
   } else {
-    serial = '';                /* TapKey's is the chip's own, in its USB
-                                   descriptor, which WebHID does not show */
+    serial = infoSerial;        /* TapKey's: from INFO, or '' (above) */
   }
   if (serial !== was || (secretKey && hexOf(keyCheck(secretKey)) !== hexOf(boardCheck)))
     secretKey = null;           /* another board, or another key on it */
@@ -1857,8 +1868,9 @@ $('keyfile').onchange = async () => {
   const lines = (await f.text()).split(/\r?\n/)
     .map(l => l.trim().split(/\s+/)).filter(w => w.length >= 2 && !w[0].startsWith('#'));
   const mine = lines.filter(w => w[0].toUpperCase() === serial);
-  /* without its serial's line (TapKey's serial is not shown to the page):
-     the line whose key is the one the board holds, by its check value */
+  /* without its serial's line (a TapKey before app 22 does not say it, and
+     its first key files say TAPKEY): the line whose key is the one the
+     board holds, by its check value */
   const fits = w => /^[0-9a-f]{32}$/i.test(w[1]) && hexOf(keyCheck(
                       Uint8Array.from(w[1].match(/../g).map(h => parseInt(h, 16)))))
                     === hexOf(boardCheck);
@@ -2068,9 +2080,13 @@ $('bkrestore').onclick = async () => {
     await readTable();
     lockRead(await eeRead(p.lockAddr, LOCK_LEN));
 
-    /* TapKey's serial is the chip's own: nothing restored changes it */
+    /* TapKey's serial is the chip's own: nothing restored changes it. A
+       backup from another chip brings that chip's secrets key, whose line
+       in the key file names the other serial. */
     if (!p.serial) {
-      note('bk-note', t('bk-restored'), 'ok');
+      const other = /^[0-9A-F]{20}$/.test(bkHead.serial) && serial && bkHead.serial !== serial;
+      note('bk-note', other ? t('bk-restored-other-chip', { from: bkHead.serial, serial })
+                            : t('bk-restored'), 'ok');
       return;
     }
     /* The serial number goes out at enumeration, so a restored one only

@@ -328,7 +328,7 @@
 <!-- A v2 board whose core runs with no DigiMacro on it: an update cut off,
      or a firmware the watchdog had to stop. All it takes is the firmware. -->
 <section id="recovery" hidden>
-  <h2 data-t="rec-summary">DigiMacro is not running on this board</h2>
+  <h2 id="recsummary">DigiMacro is not running on this board</h2>
   <p id="recwhy" class="prose"></p>
   <div class="bar">
     <input id="recpass" type="password" size="16" spellcheck="false"
@@ -464,6 +464,7 @@
 </div>
 <p class="note" id="bk-note"></p>
 
+<div id="unsec">
 <h2 data-t="un-summary">Back to a plain Digispark</h2>
 <p class="dim prose" data-t="un-why"></p>
 <label class="prose"><input id="unsure" type="checkbox">
@@ -473,6 +474,7 @@
   <progress id="unbar" max="1" value="0" hidden></progress>
 </div>
 <p class="note" id="un-note"></p>
+</div>
 
 </section>
 </main>
@@ -501,11 +503,13 @@
     <tr><td>{click} {right-click}</td><td data-t="ref-click"></td></tr>
     <tr><td>{hold} {release}</td><td data-t="ref-hold"></td></tr>
     <tr><td>{clear}</td><td data-t="ref-clear"></td></tr>
+    <tr id="reftone"><td>{tone E6:22 R:3 F6:22}<br>{tone 15 C5 E5 G5 C6:45}</td>
+        <td data-t="ref-tone"></td></tr>
     <tr><td>á ç ã</td><td data-t="ref-accent"></td></tr>
     <tr><td>{'}</td><td data-t="ref-bare-mark"></td></tr>
   </table>
   <p class="dim prose" data-t="ref-layout"></p>
-  <p class="dim prose" data-t="ref-packed"></p>
+  <p class="dim prose" id="refpacked"></p>
   <div class="bar">
     <span class="spacer"></span>
     <button data-close data-t="close">Close</button>
@@ -621,15 +625,21 @@ const ST_KEY = 0x80;            /* v2: the secrets' key is held */
 const ST_NOBOOT = 0x80;         /* v1: built without a bootloader */
 const F_FIRST_SECRET = 16;      /* the firmware that opens {secret} */
 
-/* The secrets' key: its check value (CHECK_ADDR, table.js) and how long a
-   client's key is held for; and the board's serial number, which names the
-   key file so a client can tell boards apart. */
-const KEY_LEN = 16, KEY_WAIT_ADDR = 0x1F2;
-const SERIAL_ADDR = 0x1E0;
+/* Where things are in the board's EEPROM: the board's profile (table.js,
+   BOARDS), chosen at connect from what INFO says -- DigiMacro's table and
+   settings, or TapKey's. Every address below comes from it:
 
-/* The lockout's six bytes, in the firmware's map: three settings, then three
-   counters stored inverted so that an erased byte is a zero. */
-const LOCK_ADDR = 0x1EC;
+   the secrets' key: its check value (prof().checkAddr) and how long a
+   client's key is held for (keyWaitAddr); and the board's serial number
+   (serialAddr), which names the key file so a client can tell boards
+   apart -- on DigiMacro only: TapKey's USB serial is the chip's own, and
+   the bytes there are unused;
+
+   the lockout's six bytes (lockAddr), in the firmware's map: three settings,
+   then three counters stored inverted so that an erased byte is a zero. */
+const KEY_LEN = 16;
+const prof = () => getBoard();
+const isTapKey = () => prof().kind === 'tapkey';
 const LOCK_LEN  = 6;
 const LOCK_OFF  = 0xFF;         /* a threshold of 0 or 0xFF is no threshold */
 
@@ -830,7 +840,8 @@ function state() {
     } catch (e) { each[i].error = each[i].error || e.message; }
     if (each[i].bytes) total += each[i].bytes.length + 2;
   });
-  if (total > TABLE_TOP) error = t('too-big', { n: total, fits: TABLE_TOP });
+  const top = prof().tableTop;
+  if (total > top) error = t('too-big', { n: total, fits: top });
   const ok = !error && each.every(e => !e.error);
   return { each, total, error, ok };
 }
@@ -896,11 +907,12 @@ function draw() {
 
   $('gotoval').innerHTML = macros
     .map(m => `<option>${m.code.replace(/[^.\-\w]/g, '')}</option>`).join('');
-  $('budget').textContent = t('budget', { n: st.total, max: TABLE_TOP });
+  $('budget').textContent = t('budget', { n: st.total, max: prof().tableTop });
   $('budget').className = st.error ? 'bad' : 'dim';
+  $('refpacked').textContent = t('ref-packed', { max: prof().tableTop });
   const m = $('meter');
   m.firstElementChild.style.width =
-    Math.min(100, st.total * 100 / TABLE_TOP) + '%';
+    Math.min(100, st.total * 100 / prof().tableTop) + '%';
   m.className = 'meter' + (st.error ? ' full' : '');
   drawAuto();
   drawWrite(st);
@@ -924,10 +936,10 @@ $('list').addEventListener('input', e => {
   macros[i][f] = e.target.value;
   /* redraw only what is cheap to redraw, so the caret stays where it is */
   const st = state();
-  $('budget').textContent = t('budget', { n: st.total, max: TABLE_TOP });
+  $('budget').textContent = t('budget', { n: st.total, max: prof().tableTop });
   $('budget').className = st.error ? 'bad' : 'dim';
   $('meter').firstElementChild.style.width =
-    Math.min(100, st.total * 100 / TABLE_TOP) + '%';
+    Math.min(100, st.total * 100 / prof().tableTop) + '%';
   $('meter').className = 'meter' + (st.error ? ' full' : '');
   e.target.classList.toggle('bad', !!st.each[i].error && f === 'text');
   drawWrite(st);
@@ -967,10 +979,11 @@ function drawAutoSave() {
 }
 
 $('autosave').onclick = () => run('auto-note', async () => {
-  await eeWrite(AUTO_ADDR, Uint8Array.from([auto]));
-  const back = (await eeRead(AUTO_ADDR, 1))[0];
+  const at = prof().autoAddr;
+  await eeWrite(at, Uint8Array.from([auto]));
+  const back = (await eeRead(at, 1))[0];
   if (back !== auto)
-    throw new Error(t('write-mismatch', { at: AUTO_ADDR, wrote: hex2(auto), read: hex2(back) }));
+    throw new Error(t('write-mismatch', { at, wrote: hex2(auto), read: hex2(back) }));
   savedAuto = auto;
   note('auto-note', t(auto === AUTO_NONE ? 'auto-saved-none' : 'auto-saved'), 'ok');
 });
@@ -1086,6 +1099,15 @@ async function connect(mayAsk, prefer = null) {
     if (String.fromCharCode(b[1], b[2]) !== 'DM') {
       note('connect-note', t('wrong-magic'), 'bad'); dev = null; return;
     }
+    /* Which board: DigiMacro, or TapKey (INFO [20]); its EEPROM layout,
+       firmware and {tone} follow from it. One this page does not know is
+       left alone rather than written to with the wrong map. */
+    const kind = boardOf(b);
+    if (!kind) {
+      note('connect-note', t('board-unknown', { core: b[4], board: b[20] }), 'bad');
+      dev = null; return;
+    }
+    setBoard(kind);
     /* v2 (protocol 3) says the core's version in [4] and the firmware's in
        [13]; v1 says the firmware's in [4]. */
     core = coreInfo(b);
@@ -1093,7 +1115,7 @@ async function connect(mayAsk, prefer = null) {
     fwOnBoard = core ? core.app : b[4];
     fuses = core || b[4] >= FW_FIRST_FUSES ? [...b.slice(8, 12)] : null;
     state_byte = b[7];
-    who('connected', { fw: bare ? '—' : fwOnBoard, proto: b[3] }, 'ok');
+    who('connected', { board: kind.name, fw: bare ? '—' : fwOnBoard, proto: b[3] }, 'ok');
     note('connect-note', '');           /* whatever the last connection, or
                                            an upgrade, had to say is done */
     restarting = false;
@@ -1249,10 +1271,11 @@ $('gatepass').addEventListener('keydown', e => {
 /* The table and the power-on macro, as the board holds them. How many
    macros there were, so a caller can say when there were none. */
 async function readTable() {
-  const ee = new Uint8Array(CHECK_ADDR + 8).fill(0xFF);
-  ee.set(await eeRead(0, TABLE_TOP), 0);
-  boardCheck = await eeRead(CHECK_ADDR, 8);
-  ee.set(boardCheck, CHECK_ADDR);
+  const p = prof();
+  const ee = new Uint8Array(p.checkAddr + 8).fill(0xFF);
+  ee.set(await eeRead(0, p.tableTop), 0);
+  boardCheck = await eeRead(p.checkAddr, 8);
+  ee.set(boardCheck, p.checkAddr);
   /* A key that is not this board's opens nothing: the table reads as if
      there were none, and the key is dropped. */
   let got;
@@ -1260,7 +1283,7 @@ async function readTable() {
   catch (e) { secretKey = null; got = decodeTable(ee); }
   got = got.map(toRow);
   macros = got.length ? got : [{ code: '.', text: '' }];
-  auto = (await eeRead(AUTO_ADDR, 1))[0];
+  auto = (await eeRead(p.autoAddr, 1))[0];
   onSample = false;
   /* Asked before draw(), which drops a power-on code that is not in the
      table -- after it, there is nothing left to notice. */
@@ -1304,7 +1327,7 @@ async function enterBoard() {
   await setClock();
   await keyRead();              /* the serial: a key is this board's or not */
   const got = await readTable();
-  lockRead(await eeRead(LOCK_ADDR, LOCK_LEN));
+  lockRead(await eeRead(prof().lockAddr, LOCK_LEN));
   drawSecurity();
   if (!got) note('table-note', t('read-none'), 'dim');
 }
@@ -1427,7 +1450,7 @@ $('write').onclick = () => {
     /* A power-on macro the table no longer has would wait on the board for
        the next macro given its code: it goes with its macro. */
     if (savedAuto !== AUTO_NONE && !savedCodes.has(savedAuto)) {
-      await eeWrite(AUTO_ADDR, Uint8Array.from([AUTO_NONE]));
+      await eeWrite(prof().autoAddr, Uint8Array.from([AUTO_NONE]));
       savedAuto = AUTO_NONE;
     }
     note('table-note', '');
@@ -1447,6 +1470,7 @@ function drawSecurity() {
   $('secwhy').textContent = t(has ? 'sec-has' : 'sec-none');
   $('clearpass').hidden = !has;
   $('setpass').disabled = busy || !$('passval').value;
+  $('unsec').hidden = isTapKey();       /* a Digispark's way back only */
   drawLock();
   drawKey();
   drawFirmware();
@@ -1574,8 +1598,8 @@ $('locksave').onclick = () => {
     const bytes = on
       ? [s.soft, s.hard || LOCK_OFF, s.tens, 0xFF, 0xFF]
       : [LOCK_OFF, LOCK_OFF, LOCK_OFF, 0xFF, 0xFF];
-    await eeWrite(LOCK_ADDR, Uint8Array.from(bytes));
-    lockRead(await eeRead(LOCK_ADDR, LOCK_LEN));
+    await eeWrite(prof().lockAddr, Uint8Array.from(bytes));
+    lockRead(await eeRead(prof().lockAddr, LOCK_LEN));
     await refreshState();
     note('lock-note', t(on ? 'lock-saved' : 'lock-off-saved'), 'ok');
   });
@@ -1587,7 +1611,7 @@ $('locksave').onclick = () => {
  * only while a client on the computer has sent the board the key lately
  * (tools/hostauth). The key is sixteen random bytes made here, where there
  * is a real random source, and it is never written to the board: only its
- * check value is (CHECK_ADDR), which is how the board tells it from a wrong
+ * check value is (the profile's checkAddr), which is how the board tells it from a wrong
  * one. It is downloaded as a file for the client, one line per board, named
  * by the board's serial number -- v2's host-key file, with a longer key --
  * and this page holds it for as long as it is open, to seal and open
@@ -1602,14 +1626,20 @@ const hexOf = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join
 const keySet = () => !!boardCheck && boardCheck.some(b => b !== 0xFF);
 
 async function keyRead() {
-  boardCheck = await eeRead(CHECK_ADDR, 8);
-  const w = (await eeRead(KEY_WAIT_ADDR, 1))[0];
+  const p = prof();
+  boardCheck = await eeRead(p.checkAddr, 8);
+  const w = (await eeRead(p.keyWaitAddr, 1))[0];
   keyWaitSaved = w >= 1 && w <= 240 ? w : 6;
   $('keywait').value = keyWaitSaved * 10;
-  const sb = await eeRead(SERIAL_ADDR, 4);
   const was = serial;
-  serial = ((sb[0] | sb[1] << 8 | sb[2] << 16 | sb[3] << 24) >>> 0)
-           .toString(16).toUpperCase().padStart(8, '0');
+  if (p.serial) {
+    const sb = await eeRead(p.serialAddr, 4);
+    serial = ((sb[0] | sb[1] << 8 | sb[2] << 16 | sb[3] << 24) >>> 0)
+             .toString(16).toUpperCase().padStart(8, '0');
+  } else {
+    serial = '';                /* TapKey's is the chip's own, in its USB
+                                   descriptor, which WebHID does not show */
+  }
   if (serial !== was || (secretKey && hexOf(keyCheck(secretKey)) !== hexOf(boardCheck)))
     secretKey = null;           /* another board, or another key on it */
   drawKey();
@@ -1618,8 +1648,8 @@ async function keyRead() {
 
 async function writeCheck(check) {
   if (hexOf(check) === hexOf(boardCheck)) return;
-  await eeWrite(CHECK_ADDR, check);
-  const back = await eeRead(CHECK_ADDR, 8);
+  await eeWrite(prof().checkAddr, check);
+  const back = await eeRead(prof().checkAddr, 8);
   if (hexOf(back) !== hexOf(check)) throw new Error(t('key-mismatch'));
   boardCheck = back;
 }
@@ -1666,12 +1696,14 @@ $('keynew').onclick = () => {
     const was = secretKey;
     secretKey = crypto.getRandomValues(new Uint8Array(KEY_LEN));
     try {
-      await eeWrite(KEY_WAIT_ADDR, Uint8Array.from([keyWaitWanted() ?? 6]));
+      await eeWrite(prof().keyWaitAddr, Uint8Array.from([keyWaitWanted() ?? 6]));
       if (secrets) await writeTable(tableBytes(), 'key-note');
       else await writeCheck(keyCheck(secretKey));
     } catch (e) { secretKey = was; throw e; }
-    const file = `digimacro-${serial}.key`;
-    download(file, `# ${t('key-file-comment', { serial })}\n${serial} ${hexOf(secretKey)}\n`);
+    const name = serial || prof().kind.toUpperCase();
+    const file = serial ? `${prof().kind}-${serial}.key` : `${prof().kind}.key`;
+    download(file, `# ${t('key-file-comment', { serial: name, board: prof().name })}\n`
+                 + `${name} ${hexOf(secretKey)}\n`);
     await keyRead();
     await refreshState();
     if (secrets) saved = snapshot();
@@ -1730,7 +1762,7 @@ $('keysave').onclick = () => {
   const w = keyWaitWanted();
   if (w === null) { note('key-note', t('key-wait-bad'), 'bad'); return; }
   run('key-note', async () => {
-    await eeWrite(KEY_WAIT_ADDR, Uint8Array.from([w]));
+    await eeWrite(prof().keyWaitAddr, Uint8Array.from([w]));
     await keyRead();
     note('key-note', t('key-wait-saved', { wait: fmtWait(w) }), 'ok');
   });
@@ -1782,12 +1814,13 @@ $('bksave').onclick = () => {
   saveArmed = null;
   run('bk-save-note', async () => {
     note('bk-save-note', t('gate-reading'), 'dim');
-    const image = await eeRead(0, 512);
+    const p = prof();
+    const image = await eeRead(0, p.eeSize);
     if (has) note('bk-save-note', t('bk-deriving'), 'dim');
     const saved = new Date().toISOString().slice(0, 10);
     const text = await makeBackup(image, has ? password : null,
-                                  { serial, firmware: fwOnBoard, saved });
-    const file = `digimacro-${serial}-${saved}.backup`;
+                                  { serial, firmware: fwOnBoard, saved, board: p.kind });
+    const file = serial ? `${p.kind}-${serial}-${saved}.backup` : `${p.kind}-${saved}.backup`;
     download(file, text);
     note('bk-save-note', t(has ? 'bk-saved' : 'bk-saved-plain', { file }), 'ok');
   });
@@ -1803,10 +1836,15 @@ $('bkfile').onchange = async () => {
   try {
     const text = await f.text();
     bkHead = readBackupHeader(text);
+    bkHead.name = BOARDS[bkHead.board].name;
+    if (!bkHead.serial) bkHead.serial = bkHead.name;    /* TapKey's: none read */
     bkText = text;
     $('bkpass').hidden = !bkHead.encrypted;
     $('bkrestore').disabled = busy;
-    note('bk-note', t(bkHead.encrypted ? 'bk-file-locked' : 'bk-file-plain', bkHead), 'dim');
+    note('bk-note', t(bkHead.encrypted ? 'bk-file-locked' : 'bk-file-plain', bkHead)
+                  + (bkHead.board !== prof().kind
+                     ? ' ' + t('bk-other-board', { file: bkHead.name, board: prof().name }) : ''),
+         bkHead.board !== prof().kind ? 'bad' : 'dim');
   } catch (e) {
     note('bk-note', errText(e), 'bad');
   }
@@ -1814,6 +1852,12 @@ $('bkfile').onchange = async () => {
 
 $('bkrestore').onclick = async () => {
   if (!bkText || busy) return;
+  /* The layouts differ: a table where the settings are, a password where
+     the table is. Never across. */
+  if (bkHead.board !== prof().kind) {
+    note('bk-note', t('bk-other-board', { file: bkHead.name, board: prof().name }), 'bad');
+    return;
+  }
   if (bkHead.encrypted && !$('bkpass').value) {
     note('bk-note', t('bk-needs-pass'), 'bad');
     return;
@@ -1826,7 +1870,8 @@ $('bkrestore').onclick = async () => {
   bkArmed = false;
   const pw = bkHead.encrypted ? $('bkpass').value : null;
   const text = bkText;          /* this file, whatever is picked meanwhile */
-  const PASS = 0x1F4;
+  const p = prof();
+  const PASS = p.passAddr, PASS_END = PASS + p.passLen;
 
   /* Opened before anything else -- before the hold is asked for, so a wrong
      password costs nobody a hold, and the window is not spent on a second of
@@ -1840,7 +1885,7 @@ $('bkrestore').onclick = async () => {
        file was opened with -- which is what Save a backup always writes. A
        file saying otherwise would lock the board against its owner, with no
        way back short of a programmer. */
-    const stored = image.slice(PASS);
+    const stored = image.slice(PASS, PASS_END);
     const want = new Uint8Array(12);
     if (pw !== null) want.set(bytesOf(pw));
     if (!stored.every(b => b === 0xFF) && (pw === null || stored.some((b, i) => b !== want[i])))
@@ -1851,20 +1896,26 @@ $('bkrestore').onclick = async () => {
     return;
   }
   idle();
-  image[0x1EF] = image[0x1F0] = 0xFF;           /* the lockout's counts start
-                                                   again: no restoring a lock */
+  image[p.lockAddr + 3] = image[p.lockAddr + 4] = 0xFF;  /* the lockout's counts
+                                                   start again: no restoring a lock */
   run('bk-note', async () => {
-    if (fwOnBoard < F_FIRST_SECRET && unpackTable(image.slice(0, TABLE_TOP))
+    if (fwOnBoard < F_FIRST_SECRET && unpackTable(image.slice(0, p.tableTop))
                                         .some(([, body]) => hasSecret(body)))
       throw new Error(t('secret-old-fw', { fw: F_FIRST_SECRET }));
     note('bk-note', t('writing'), 'dim');
-    for (let a = 0; a < PASS; a += CHUNK)
-      await eeWrite(a, image.slice(a, Math.min(a + CHUNK, PASS)));
-    const back = await eeRead(0, PASS);
-    const bad = [...back].findIndex((v, i) => v !== image[i]);
-    if (bad >= 0)
-      throw new Error(t('write-mismatch', { at: bad, wrote: hex2(image[bad]), read: hex2(back[bad]) }));
-    await eeWrite(PASS, image.slice(PASS));     /* last: see above */
+    /* everything but the password -- on TapKey, what follows it too -- and
+       then the password */
+    for (const [from, to] of [[0, PASS], [PASS_END, image.length]]) {
+      for (let a = from; a < to; a += CHUNK)
+        await eeWrite(a, image.slice(a, Math.min(a + CHUNK, to)));
+      if (to <= from) continue;
+      const back = await eeRead(from, to - from);
+      const bad = [...back].findIndex((v, i) => v !== image[from + i]);
+      if (bad >= 0)
+        throw new Error(t('write-mismatch', { at: from + bad, wrote: hex2(image[from + bad]),
+                                              read: hex2(back[bad]) }));
+    }
+    await eeWrite(PASS, image.slice(PASS, PASS_END));   /* last: see above */
     password = image[PASS] === 0xFF ? null : pw;
     if (password !== null) await tryUnlock('bk-note');
     const pb = await eeRead(PASS, 12);
@@ -1874,8 +1925,13 @@ $('bkrestore').onclick = async () => {
     await refreshState();
     await keyRead();
     await readTable();
-    lockRead(await eeRead(LOCK_ADDR, LOCK_LEN));
+    lockRead(await eeRead(p.lockAddr, LOCK_LEN));
 
+    /* TapKey's serial is the chip's own: nothing restored changes it */
+    if (!p.serial) {
+      note('bk-note', t('bk-restored'), 'ok');
+      return;
+    }
     /* The serial number goes out at enumeration, so a restored one only
        takes effect when the board is plugged in again -- which is easy to
        forget, so the board does it itself when it can. */
@@ -1918,6 +1974,12 @@ const FW_FIRST_REBOOT = 3;
 /* For v2 boards: the firmware above the core, and the core API it was built
    for -- it goes only on a core that speaks the same. */
 let fwHereV2 = null;            /* { app, core, api } */
+/* ...and TapKey's, for TapKey boards only: neither goes on the other */
+let fwHereTK = null;            /* { app, core, api, board } */
+const fwHere = () => isTapKey() ? fwHereTK : fwHereV2;
+fetchText('firmware/tapkey.json').then(JSON.parse)
+  .then(j => { fwHereTK = j; drawFirmware();
+               if (stage === 'recovery') drawRecovery(); }).catch(() => {});
 fetchText('firmware/digimacro-v2.json').then(JSON.parse)
   .then(j => { fwHereV2 = j; drawFirmware();
                if (stage === 'recovery') drawRecovery(); }).catch(() => {});
@@ -1925,7 +1987,7 @@ fetchText('firmware/digimacro-v2.json').then(JSON.parse)
 /* Whether the board's core is one this page moves to its own first: API 1,
    the boundary at 0x1000, with the core updater (app/coreupdate.S). */
 function coreBehind() {
-  return !!(core && fwHereV2 && core.api === 1 && fwHereV2.api === 2);
+  return !!(core && !isTapKey() && fwHereV2 && core.api === 1 && fwHereV2.api === 2);
 }
 let coreMoved = false;          /* the core was just moved: say so, once */
 
@@ -1933,7 +1995,8 @@ let coreMoved = false;          /* the core was just moved: say so, once */
    v1, the v2 it would move to. */
 function fwLatest() {
   if (!core) return fwHereV2 ? fwHereV2.app : null;
-  return fwHereV2 && fwHereV2.api === core.api ? fwHereV2.app : null;
+  const here = fwHere();
+  return here && here.api === core.api ? here.app : null;
 }
 
 /* ?advanced=true: the firmware dialog also installs this page's firmware
@@ -1943,7 +2006,7 @@ const ADVANCED = new URLSearchParams(location.search).get('advanced') === 'true'
 let boardTrim = null;           /* what the board's firmware says: text */
 
 function drawAdvanced() {
-  const can = ADVANCED && !!core && !coreBehind() && fwLatest() !== null;
+  const can = ADVANCED && !!core && !isTapKey() && !coreBehind() && fwLatest() !== null;
   $('fwadv').hidden = !can;
   if (!can) return;
   $('fwadvnow').textContent = boardTrim || '';
@@ -1954,7 +2017,7 @@ function drawAdvanced() {
 /* The board's own trim, from its flash: FREAD needs no gate */
 async function readBoardTrim() {
   boardTrim = null;
-  if (!ADVANCED || !core || !dev || busy) return;
+  if (!ADVANCED || !core || isTapKey() || !dev || busy) return;   /* TapKey has no FREAD */
   try {
     const b = await ask(F_FREAD, core.start + CU_MAGIC_AT, 10);
     const d = b.subarray(4, 14);
@@ -1988,8 +2051,8 @@ function drawFirmware() {
   }
   if (core) {
     const here = fwLatest(), on = fwOnBoard;
-    $('fwwhy').textContent = !fwHereV2 ? t('fw-none-here', { on })
-      : here === null ? t('fw-api-other', { app: fwHereV2.api, core: core.api })
+    $('fwwhy').textContent = !fwHere() ? t('fw-none-here', { on })
+      : here === null ? t('fw-api-other', { app: fwHere().api, core: core.api })
       : t(on < here ? 'fw-newer' : 'fw-same', { on, here });
     $('fwwhy').className = 'prose' + (here !== null && on < here ? ' ok' : ' dim');
     $('fwupdate').disabled = busy || here === null;
@@ -2021,6 +2084,16 @@ function hardening() {
   /* v2 has no bootloader to lose, and writes its own flash: it needs
      SELFPRGEN to update itself, and the brown-out detector so that a sagging
      supply cannot corrupt what it writes -- the core most of all. */
+  /* TapKey's ATmega32U4: the core is the boot section, which may always
+     write flash, so no SELFPRGEN; JTAG and OCD in the high fuse where
+     debugWIRE was, and the brown-out level in the extended fuse. */
+  if (core && isTapKey()) return [
+    { key: 'hd-pass',    ok: !!(state_byte & ST_PASSWORD) },
+    { key: 'hd-lock',    ok: (lock & 0x03) === 0 },
+    { key: 'hd-eesave',  ok: !!(high & 0x08) },
+    { key: 'hd-jtag',    ok: (high & 0xC0) === 0xC0 },
+    { key: 'hd-bod',     ok: (ext & 0x07) !== 0x07 },
+  ];
   if (core) return [
     { key: 'hd-pass',    ok: !!(state_byte & ST_PASSWORD) },
     { key: 'hd-lock',    ok: (lock & 0x03) === 0 },
@@ -2282,19 +2355,23 @@ async function unSeen() {
 async function updateV2(noteId, bar, recovering, uninstall = false, moveCore = false,
                         trim = null) {
   if (busy || !dev || (!uninstall && !moveCore && fwLatest() === null)) return;
+  /* TapKey takes its app and nothing else: no core moves, no uninstaller,
+     no trim */
+  if (isTapKey() && (uninstall || moveCore || trim !== null)) return;
   setBusy();
   runDev = dev;
-  const fw = uninstall ? null : fwHereV2.app;
+  const fw = uninstall ? null : fwHere().app;
   const stock = uninstall ? notStock(fuses) : null;   /* read while it is here */
   let done = false;
   try {
     /* An uninstaller for the board's own core; the core updater, for a core
        this page moves first. Either way the board checks the API too. */
-    const text = moveCore ? fetchText('firmware/digimacro-coreupdate.hex')
+    const text = isTapKey() ? fetchText('firmware/tapkey.hex')
+               : moveCore ? fetchText('firmware/digimacro-coreupdate.hex')
                : !uninstall ? fetchText('firmware/digimacro-v2.hex')
                : core.api === 1 ? fetchText('firmware/digimacro-uninstall-api1.hex')
                : fetchText('firmware/digimacro-uninstall.hex');
-    let img = parseIntelHex(await text, 8192);
+    let img = parseIntelHex(await text, isTapKey() ? 0x8000 : 8192);
     if (trim !== null) img = withTrim(img, trim);   /* its CRC stamped again */
     appPages(img, core);                /* refused here, before the board is
                                            asked for anything */
@@ -2312,7 +2389,7 @@ async function updateV2(noteId, bar, recovering, uninstall = false, moveCore = f
     who('fw-who', {}, 'dim');
     bar.hidden = false; bar.value = 0;
     note(noteId, t('fw-writing', { what: uninstall ? t('un-what') : moveCore ? t('cu-what')
-                                       : `DigiMacro ${fw}` }), 'dim');
+                                       : `${prof().name} ${fw}` }), 'dim');
     if (trim !== null) boardTrim = null;            /* about to change */
     await writeApp(io, img, core, { onPage: (n, all) => { bar.value = n / all; } });
     done = true;
@@ -2380,15 +2457,17 @@ function drawRecovery() {
             : core.state & CU_CORE_UPDATE ? 'rec-updating' : 'rec-none';
   const here = fwLatest(), move = coreBehind();  /* an older core: it goes first */
   const needPass = !!(state_byte & ST_PASSWORD) && !(state_byte & ST_UNLOCKED);
+  const name = prof().name;
+  $('recsummary').textContent = t('rec-summary', { board: name });
   $('recwhy').textContent = (coreMoved && core.api === 2 && why === 'rec-none'
-                             ? t('rec-core-moved') : t(why))
+                             ? t('rec-core-moved') : t(why, { board: name }))
                           + (needPass ? ' ' + t('rec-pass') : '')
                           + (move ? ' ' + t('rec-core-old', { core: core.api,
                                                               fw: fwHereV2.app })
-                             : here === null ? ' ' + t('rec-no-fw') : '');
+                             : here === null ? ' ' + t('rec-no-fw', { board: name }) : '');
   $('recpass').hidden = !needPass;
   $('recinstall').textContent = move ? t('fw-core-update')
-                              : t('rec-install', { fw: here === null ? '' : here });
+                              : t('rec-install', { board: name, fw: here === null ? '' : here });
   $('recinstall').disabled = busy || (here === null && !move);
 }
 $('recinstall').onclick = () => updateV2('rec-note', $('recbar'), true, false, coreBehind());

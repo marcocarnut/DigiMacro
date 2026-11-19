@@ -17,6 +17,13 @@ Written by `make release`:
   theirs, and the board then asks for the firmware.
 - `digimacro-uninstall-api1.hex`: the uninstaller for such a board.
 
+- `tapkey.hex`: TapKey's app, for TapKey boards (DigiMacro on an
+  ATmega32U4 Beetle): copied from TapKey's
+  `app/tapkey.hex`, its CRC already stamped by `app/apphex.py`.
+- `tapkey.json`: its version, the core it was built with and that core's
+  API. The page offers it only to a board whose INFO says TapKey, and never
+  offers the DigiMacro images above to one.
+
 A board that still runs beside its Micronucleus gets nothing of its own: the
 page moves it, writing `digimacro-v2-core.hex` through its Micronucleus as it
 does for a new board.

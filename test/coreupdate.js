@@ -409,8 +409,229 @@ async function main() {
     }
   }
 
+  await tapkey();
+
   console.log(fails ? `${fails} failed` : 'all checks passed');
   process.exit(fails ? 1 : 0);
+}
+
+/* ---- TapKey ---------------------------------------------------------
+ *
+ * ../TapKey/core/core.c's rules: a page in four quarters of 32 bytes, in
+ * order; after the fourth the report's [0] reads 0 until the core has written
+ * the page, which it then echoes as PAGE at the page's address -- or refused,
+ * if the flash did not take it. Any page but the first erases the first.
+ * No FREAD. COMMIT checks the magic 'TK', the API and the CRC.
+ */
+const TK = { START: 0, END: 0x7000, PAGE: 128, MAGIC: 0xB8, API: 1 };
+
+class FakeTapKey {
+  constructor({ app = null, password = null } = {}) {
+    this.flash = new Uint8Array(0x8000).fill(0xFF);
+    if (app) this.flash.set(app, 0);
+    this.mode = app ? cu.CU_CORE_APP : 0;
+    this.password = password;
+    this.unlocked = !password;
+    this.window = 0;
+    this.vnd = new Uint8Array(36);
+    this.fill = 0; this.at = 0; this.buf = new Uint8Array(TK.PAGE);
+    this.wanted = false;
+    this.busy = 0;              /* reads before the core gets to the write */
+    this.busyEach = 5;
+    this.badAt = null;
+    this.freads = 0;
+    this.committed = false;
+    this.writes = [];
+    this.clobber = 0;
+  }
+  info() {
+    const v = this.vnd;
+    v.fill(0); v[0] = 0x40; v[1] = 0x44; v[2] = 0x4D; v[3] = 3; v[4] = 6;
+    v[7] = this.password ? (this.unlocked ? 0x06 : 0x02) : 0x04;
+    v[12] = this.mode; v[13] = this.mode & cu.CU_CORE_APP ? this.flash[TK.MAGIC + 4] : 0;
+    v[14] = TK.API; v[15] = 0; v[16] = 0; v[17] = 0x00; v[18] = 0x70; v[19] = TK.PAGE; v[20] = 1;
+  }
+  writePage() {
+    const a = this.at;
+    if (a !== 0) this.flash.fill(0xFF, 0, TK.PAGE);
+    this.flash.set(this.buf, a);
+    if (this.badAt === a) this.flash[a + 7] ^= 0x20;
+    const ok = this.flash.subarray(a, a + TK.PAGE).every((v, i) => v === this.buf[i]);
+    this.vnd[0] = ok ? cu.CU.PAGE : cu.CU.REFUSED; this.vnd[1] = a & 0xFF; this.vnd[2] = a >> 8;
+    this.wanted = false; this.fill = 0;
+    this.writes.push(a);
+  }
+  async send(r) {
+    if (this.committed) throw new Error('the device is gone');
+    this.vnd.set(r);
+    const cmd = r[0], addr = r[1] | (r[2] << 8), n = r[3];
+    const app = !!(this.mode & cu.CU_CORE_APP);
+    const refuse = () => { this.vnd[0] = cu.CU.REFUSED; };
+    switch (cmd) {
+    case cu.CU.INFO: this.info(); break;
+    case cu.CU.UPDATE: if (app) this.window = 0; else refuse(); break;
+    case cu.CU.FREAD: this.freads++; refuse(); break;
+    case cu.CU.PAGE: {
+      const q = (addr & (TK.PAGE - 1)) / 32;
+      if (!this.unlocked || (app && this.window >= 60) || n !== 32 || addr % 32
+          || addr >= TK.END || this.wanted
+          || (q && (this.fill !== (1 << q) - 1 || this.at !== (addr & ~(TK.PAGE - 1))))) {
+        refuse(); break;
+      }
+      this.buf.set(r.subarray(4, 36), q * 32);
+      this.at = addr & ~(TK.PAGE - 1);
+      this.fill = q ? this.fill | 1 << q : 1;
+      this.mode = cu.CU_CORE_UPDATE;
+      if (q === 3) { this.wanted = true; this.vnd[0] = 0; this.busy = this.busyEach; }
+      break;
+    }
+    case cu.CU.COMMIT: {
+      const f = this.flash, m = TK.MAGIC, len = f[m + 2] | f[m + 3] << 8;
+      const ok = this.mode === cu.CU_CORE_UPDATE && !this.wanted
+               && f[m] === 0x54 && f[m + 1] === 0x4B && f[m + 5] === TK.API
+               && crc16(f.subarray(0, len + 2)) === 0;
+      if (ok) this.committed = true; else refuse();
+      break;
+    }
+    default: refuse();
+    }
+  }
+  async receive() {
+    if (this.wanted && --this.busy < 0) this.writePage();
+    if (this.clobber && Math.random() < this.clobber) this.info();  /* another tab */
+    return this.vnd.slice();
+  }
+}
+
+/* A TapKey app: vectors, the jmps, the header at 0xB8, a body, its CRC */
+function makeTapKeyApp(bodyLen, version, seed, api = TK.API) {
+  const len = TK.MAGIC + 6 + bodyLen;
+  const bytes = new Uint8Array(len + 2);
+  for (let i = 0; i < TK.MAGIC; i++) bytes[i] = 0x0C + i;
+  bytes[TK.MAGIC] = 0x54; bytes[TK.MAGIC + 1] = 0x4B;
+  bytes[TK.MAGIC + 2] = len & 0xFF; bytes[TK.MAGIC + 3] = len >> 8;
+  bytes[TK.MAGIC + 4] = version; bytes[TK.MAGIC + 5] = api;
+  for (let i = 0; i < bodyLen; i++) bytes[TK.MAGIC + 6 + i] = (seed + i * 11) & 0xFF;
+  const c = crc16(bytes.subarray(0, len));
+  bytes[len] = c & 0xFF; bytes[len + 1] = c >> 8;
+  return bytes;
+}
+const tkImg = bytes => parseIntelHex(toHex(bytes, 0), 0x8000);
+
+async function tapkey() {
+  console.log('10. TapKey: INFO says the board, and its region');
+  {
+    const b = new FakeTapKey({ app: makeTapKeyApp(300, 17, 1) });
+    const info = await infoOf(b);
+    check(info.board === cu.CU_TAPKEY && info.start === 0 && info.end === 0x7000
+          && info.page === 128 && info.app === 17 && info.core === 6, JSON.stringify(info));
+    const dm = new FakeBoard({ app: makeApp(300, 10, 1) });
+    dm.info(); dm.vnd[20] = 1;             /* whatever is left there: core 5 says nothing */
+    check(cu.coreInfo(dm.vnd).board === 0, 'a DigiMacro core read as a board');
+    check(cu.CU_TK_MAGIC_AT === TK.MAGIC, 'TapKey\'s magic is not at 0xB8');
+  }
+
+  console.log('11. TapKey: a whole update in quarters, the first page last, no FREAD');
+  {
+    const b = new FakeTapKey({ app: makeTapKeyApp(300, 16, 1) });
+    const app = makeTapKeyApp(3000, 17, 2);
+    let seen = 0;
+    await cu.writeApp(b, tkImg(app), await infoOf(b), { onPage: n => { seen = n; } });
+    check(b.committed, 'the commit was refused');
+    check(b.flash.subarray(0, app.length).every((v, i) => v === app[i]), 'the flash is wrong');
+    const pages = Math.ceil(app.length / 128);
+    check(seen === pages && b.writes.length === pages, `${seen} pages, ${b.writes.length} written`);
+    check(b.writes[b.writes.length - 1] === 0 && !b.writes.slice(0, -1).includes(0),
+          `page 0 not last: ${b.writes.join(',')}`);
+    check(b.freads === 0, `${b.freads} FREADs sent to a TapKey`);
+    const last = 0x80 * (pages - 1);
+    check(b.flash.subarray(last + app.length % 128, last + 128).every(v => v === 0xFF),
+          'the last page is not padded with 0xFF');
+  }
+
+  console.log('12. TapKey: slow writes, and another program asking');
+  for (const busy of [0, 1, 40]) {
+    const b = new FakeTapKey({ app: makeTapKeyApp(300, 16, 1) });
+    b.busyEach = busy; b.clobber = 0.15;
+    const app = makeTapKeyApp(1200, 17, 3);
+    let msg = null;
+    try { await cu.writeApp(b, tkImg(app), await infoOf(b)); } catch (e) { msg = e.message; }
+    check(b.committed, `busy ${busy}: ${msg}`);
+  }
+
+  console.log('13. TapKey: a page that fails its verify, the window, the password');
+  {
+    const b = new FakeTapKey({ app: makeTapKeyApp(300, 16, 1) });
+    b.badAt = 0x100;
+    let msg = null;
+    try { await cu.writeApp(b, tkImg(makeTapKeyApp(1200, 17, 4)), await infoOf(b)); }
+    catch (e) { msg = e.message; }
+    check(/cu-not-held/.test(msg || '') && /0x0100/.test(msg), `a bad page: ${msg}`);
+    check(!b.committed, 'committed anyway');
+
+    const w = new FakeTapKey({ app: makeTapKeyApp(300, 16, 1) });
+    w.window = 70;
+    msg = null;
+    try { await cu.writeApp(w, tkImg(makeTapKeyApp(500, 17, 4)), await infoOf(w)); }
+    catch (e) { msg = e.message; }
+    check(/cu-first-refused/.test(msg || ''), `the window shut: ${msg}`);
+    await cu.askOwn(w, cu.CU.UPDATE);
+    await cu.writeApp(w, tkImg(makeTapKeyApp(500, 17, 4)), await infoOf(w));
+    check(w.committed, 'after UPDATE it was refused');
+
+    const p = new FakeTapKey({ app: makeTapKeyApp(300, 16, 1), password: 'x' });
+    msg = null;
+    try { await cu.writeApp(p, tkImg(makeTapKeyApp(500, 17, 4)), await infoOf(p)); }
+    catch (e) { msg = e.message; }
+    check(/cu-first-refused/.test(msg || ''), `locked: ${msg}`);
+  }
+
+  console.log('14. TapKey: cut off half way, it has no app, and the next update finishes');
+  {
+    const b = new FakeTapKey({ app: makeTapKeyApp(300, 16, 1) });
+    const app = makeTapKeyApp(2000, 17, 5);
+    let n = 0;
+    try {
+      await cu.writeApp(b, tkImg(app), await infoOf(b),
+                        { pause: async () => { if (++n === 4) throw new Error('the cable'); } });
+    } catch (e) {}
+    check(b.flash.subarray(0, 128).every(v => v === 0xFF), 'the first page survived');
+    b.mode = 0;                     /* it boots to the core alone */
+    await cu.writeApp(b, tkImg(app), await infoOf(b));
+    check(b.committed, 'the second update was refused');
+  }
+
+  console.log('15. TapKey\'s image here: the right board, version and CRC');
+  {
+    const FW = path.join(__dirname, '../web/firmware');
+    const f = path.join(FW, 'tapkey.hex');
+    const tkInfo = { start: 0, end: 0x7000, page: 128, api: 1, board: cu.CU_TAPKEY };
+    const dmInfo = { start: APP_START, end: APP_END, page: PAGE, api: API, board: 0 };
+    const meta = JSON.parse(fs.readFileSync(path.join(FW, 'tapkey.json'), 'utf8'));
+    const text = fs.readFileSync(f, 'utf8');
+    const img = parseIntelHex(text, 0x8000);
+    const { version } = cu.appPages(img, tkInfo);
+    check(version === meta.app && meta.app === 17 && meta.api === 1, `hex ${version}, json ${meta.app}`);
+    const len = img.data[TK.MAGIC + 2] | img.data[TK.MAGIC + 3] << 8;
+    check(crc16(img.data.subarray(0, len + 2)) === 0, 'its CRC is not stamped');
+    const theirs = path.join(__dirname, '../../TapKey/app/tapkey.hex');
+    if (fs.existsSync(theirs))
+      check(fs.readFileSync(theirs, 'utf8') === text, 'it is not TapKey\'s app/tapkey.hex');
+    const refused = (file, size, info) => {
+      try { cu.appPages(parseIntelHex(fs.readFileSync(path.join(FW, file), 'utf8'), size), info); }
+      catch (e) { return true; }
+      return false;
+    };
+    check(refused('tapkey.hex', 0x8000, dmInfo), 'TapKey\'s app fits a DigiMacro');
+    for (const dm of ['digimacro-v2.hex', 'digimacro-uninstall.hex', 'digimacro-coreupdate.hex'])
+      if (fs.existsSync(path.join(FW, dm)))
+        check(refused(dm, 0x8000, tkInfo), `${dm} fits a TapKey`);
+    /* and the whole image, into the fake */
+    const b = new FakeTapKey({ app: makeTapKeyApp(300, 16, 1) });
+    await cu.writeApp(b, img, await infoOf(b));
+    check(b.committed && b.flash.subarray(0, len + 2).every((v, i) => v === img.data[i]),
+          'the shipped image does not go on');
+  }
 }
 
 main().catch(e => { console.log('  FAIL: ' + e.stack); process.exit(1); });

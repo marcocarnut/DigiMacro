@@ -30,6 +30,15 @@ const CU_LEN = 36, CU_DATA = 4, CU_CHUNK = 32;
 const CU_MAGIC_AT = 2 * (3 + 14);
 const CU_CORE_APP = 0x01, CU_CORE_UPDATE = 0x02, CU_CORE_HALTED = 0x04;
 
+/* TapKey (INFO [20] = 1, ../TapKey/core/layout.h): the app starts at 0 with
+   the chip's 43 vectors of 4 bytes, then three jmps, then the magic 'TK',
+   the length, the version and the API -- the same fields, further in. */
+const CU_TAPKEY = 1;
+const CU_TK_MAGIC_AT = 43 * 4 + 3 * 4;          /* 0x00B8 */
+const cuHeader = info => info.board === CU_TAPKEY
+  ? { at: CU_TK_MAGIC_AT, magic: [0x54, 0x4B] }
+  : { at: CU_MAGIC_AT, magic: [0x44, 0x4D] };
+
 const cuText = (key, p = {}) =>
   typeof t === 'function' ? t(key, p) : `${key} ${JSON.stringify(p)}`;
 
@@ -64,7 +73,10 @@ async function askOwn(io, cmd, addr = 0, count = 0, data = null, once = false) {
 function coreInfo(b) {
   if (b[3] < 3) return null;
   return { core: b[4], state: b[12], app: b[13], api: b[14],
-           start: b[15] | (b[16] << 8), end: b[17] | (b[18] << 8), page: b[19] };
+           start: b[15] | (b[16] << 8), end: b[17] | (b[18] << 8), page: b[19],
+           /* [20]: which board -- 0 on DigiMacro, whose cores are 5 and below
+              and whose INFO ends at [19] */
+           board: b[4] >= 6 ? b[20] || 0 : 0 };
 }
 
 /* An app image (parseIntelHex's) checked against the board's core: it starts
@@ -77,8 +89,9 @@ function appPages(img, info) {
   if (start !== info.start || img.end > info.end)
     throw new Error(cuText('cu-region', { start: hex4(start), end: hex4(img.end),
                                           rs: hex4(info.start), re: hex4(info.end) }));
-  const d = img.data, m = info.start + CU_MAGIC_AT;
-  if (d[m] !== 0x44 || d[m + 1] !== 0x4D) throw new Error(cuText('cu-no-header'));
+  const hdr = cuHeader(info), d = img.data, m = info.start + hdr.at;
+  if (d[m] !== hdr.magic[0] || d[m + 1] !== hdr.magic[1])
+    throw new Error(cuText('cu-no-header'));
   if (d[m + 5] !== info.api)
     throw new Error(cuText('cu-api', { app: d[m + 5], core: info.api }));
   const pages = [];
@@ -195,6 +208,7 @@ async function pageHolds(io, addr, page) {
    app, off the bus and back. */
 async function writeApp(io, img, info, { onPage, pause } = {}) {
   const { pages } = appPages(img, info);
+  if (info.board === CU_TAPKEY) return writeTapKey(io, img, info, pages, { onPage, pause });
   for (const [i, p] of pages.entries()) {
     const page = img.data.slice(p, p + info.page);
     const first = await askOwn(io, CU.PAGE, p, CU_CHUNK, page.subarray(0, CU_CHUNK));
@@ -218,7 +232,76 @@ async function writeApp(io, img, info, { onPage, pause } = {}) {
   if (c && c[0] === CU.REFUSED) throw new Error(cuText('cu-commit-refused'));
 }
 
+/* TapKey's way: a page is four quarters of 32 bytes, in order, and the
+   fourth asks the core to write it. Until it has, the report's [0] reads 0;
+   then it echoes PAGE with the page's address, or comes back refused -- the
+   core read the page back itself, and it was not what was sent. There is no
+   FREAD to check it with, and no need. The app's first page goes last
+   (appPages), since the core erases it before any other: an update cut off
+   never validates.
+
+   Another program asking in between costs a page, not the update: the core
+   takes a quarter once, so a quarter asked again is refused, and the answer
+   to the fourth can be overwritten before it is read. Either way the page is
+   sent again from its first quarter, which starts it afresh -- writing a page
+   twice does no harm. Only a refused first quarter is the board saying no. */
+async function writeTapKey(io, img, info, pages, { onPage, pause } = {}) {
+  const quarters = info.page / CU_CHUNK;
+  for (const [i, p] of pages.entries()) {
+    const page = img.data.slice(p, p + info.page);
+    let done = false;
+    for (let attempt = 0; attempt < 20 && !done; attempt++) {
+      let q = 0;
+      for (; q < quarters - 1; q++) {
+        const b = await askOwn(io, CU.PAGE, p + q * CU_CHUNK, CU_CHUNK,
+                               page.subarray(q * CU_CHUNK, (q + 1) * CU_CHUNK));
+        if (b[0] === CU.PAGE) continue;
+        if (q === 0)
+          throw new Error(cuText(i ? 'cu-page-refused' : 'cu-first-refused', { at: hex4(p) }));
+        break;                          /* asked twice: the page again */
+      }
+      if (q < quarters - 1) continue;
+      const last = p + (quarters - 1) * CU_CHUNK;
+      const out = new Uint8Array(CU_LEN);
+      out[0] = CU.PAGE; out[1] = last & 0xFF; out[2] = last >> 8;
+      out[3] = CU_CHUNK; out.set(page.subarray((quarters - 1) * CU_CHUNK), CU_DATA);
+      await io.send(out);
+      const how = await pageWritten(io, p, last);
+      if (how === 'bad') throw new Error(cuText('cu-not-held', { at: hex4(p) }));
+      done = how === 'ok';
+    }
+    if (!done) throw new Error(cuText('cu-crowded'));
+    if (onPage) onPage(i + 1, pages.length);
+    if (pause) await pause();
+  }
+  let c = null;
+  try { c = await askOwn(io, CU.COMMIT, 0, 0, null, true); } catch (e) {}
+  if (c && c[0] === CU.REFUSED) throw new Error(cuText('cu-commit-refused'));
+}
+
+/* Reads the report until the core says how the page went: 'ok', PAGE at its
+   address, written and verified; 'bad', refused at it -- or at the last
+   quarter's, never taken. A 0 is "not yet". Anything else is another
+   program's answer, which may have come before the write (the core's answer
+   then follows it) or after (and took its place): read on a while, and then
+   'lost'. A read that fails -- the core busy with the flash -- is asked
+   again. */
+async function pageWritten(io, addr, last) {
+  let foreign = -1;
+  for (let tries = 0; tries < 2000; tries++) {
+    let b;
+    try { b = await io.receive(); } catch (e) { continue; }
+    const at = b[1] | (b[2] << 8);
+    if (b[0] === CU.PAGE && at === addr) return 'ok';
+    if (b[0] === CU.REFUSED && (at === addr || at === last)) return 'bad';
+    if (b[0] !== 0 && foreign < 0) foreign = tries;
+    if (foreign >= 0 && tries - foreign > 100) return 'lost';
+  }
+  return foreign >= 0 ? 'lost' : 'bad';
+}
+
 if (typeof module !== 'undefined')
   module.exports = { CU, CU_CORE_APP, CU_CORE_UPDATE, CU_CORE_HALTED, CU_MAGIC_AT,
                      isOwnAnswer, askOwn, coreInfo, appPages, writeApp,
+                     CU_TAPKEY, CU_TK_MAGIC_AT,
                      CU_TRIM_AT, appCrc, trimBytes, trimPpm, trimField, imageTrim, withTrim };

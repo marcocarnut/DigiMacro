@@ -455,6 +455,33 @@ en: {
   'sg-make-failed': 'The key did not come: try again, or look with tools/tksign.py status.',
   'sg-made':        'Slot {slot} has a new key, {fp}. Copy its public key to where it '
                   + 'will be used.',
+  'ck-summary':     'Clock',
+  'ck-why':         'TapKey keeps time for {totp} by this computer\'s USB clock, which runs '
+                  + 'a little fast or slow. It learns by how much on its own: when this page '
+                  + 'opens after six hours or more plugged in (the computer awake, not '
+                  + 'replugged), the board compares its time with this computer\'s and trims '
+                  + 'itself. The trim belongs to the computer: on another one, it learns again.',
+  'ck-trim-label':  'Trim, ppm',
+  'ck-set':         'Set',
+  'ck-clear':       'Clear',
+  'ck-trim':        'Trim: {ppm} ppm, about {day} s a day.',
+  'ck-untrimmed':   'No trim yet.',
+  'ck-applied':     'Just now it was off by {s} s after {h} h ({ppm} ppm), so the trim moved '
+                  + 'by {corr} ppm.',
+  'ck-short':       'It has been measuring for {h} h: too little to learn from yet. Leave it '
+                  + 'plugged in and come back once six hours or more have passed in all.',
+  'ck-slept':       'The computer slept during the {h} h since it was last set, so there was '
+                  + 'nothing to learn this time.',
+  'ck-big':         'It was off by more than this computer\'s clock could explain (was the '
+                  + 'time changed?), so the trim was left alone.',
+  'ck-changed':     'The trim was changed by hand since the clock was last set: learning '
+                  + 'starts again from now.',
+  'ck-none':        'Nothing learned since it was plugged in. Leave it plugged in and come back '
+                  + 'to this page in six hours or more.',
+  'ck-set-done':    'Trim set to {ppm} ppm. The clock was set again, and learning starts from now.',
+  'ck-cleared':     'Trim cleared. The clock was set again, and learning starts from now.',
+  'ck-range':       'The trim goes from \u2212300 to +300 ppm.',
+  'ck-read-failed': 'Could not read the clock: {msg}',
   'fw-keys':        'This update erases the SSH keys in slot {slots}. Their public keys '
                   + 'stop working wherever they were installed, and new keys must be '
                   + 'made and installed again.',
@@ -1145,6 +1172,35 @@ pt: {
   'sg-make-failed': 'A chave não veio: tente de novo, ou veja com tools/tksign.py status.',
   'sg-made':        'A posição {slot} tem uma chave nova, {fp}. Copie a chave pública '
                   + 'para onde ela vai ser usada.',
+  'ck-summary':     'Relógio',
+  'ck-why':         'O TapKey marca o tempo para o {totp} pelo relógio USB deste computador, '
+                  + 'que adianta ou atrasa um pouco. Ele aprende quanto sozinho: quando esta '
+                  + 'página abre depois de seis horas ou mais conectado (o computador acordado, '
+                  + 'sem reconectar), a placa compara sua hora com a deste computador e se '
+                  + 'ajusta. O ajuste é do computador: em outro, ele aprende de novo.',
+  'ck-trim-label':  'Ajuste, ppm',
+  'ck-set':         'Definir',
+  'ck-clear':       'Limpar',
+  'ck-trim':        'Ajuste: {ppm} ppm, cerca de {day} s por dia.',
+  'ck-untrimmed':   'Nenhum ajuste ainda.',
+  'ck-applied':     'Agora há pouco ele estava {s} s fora depois de {h} h ({ppm} ppm), e o '
+                  + 'ajuste mudou {corr} ppm.',
+  'ck-short':       'Ele está medindo há {h} h: ainda pouco para aprender. Deixe-o conectado '
+                  + 'e volte quando tiverem passado seis horas ou mais no total.',
+  'ck-slept':       'O computador dormiu durante as {h} h desde que o relógio foi acertado, '
+                  + 'então desta vez não houve o que aprender.',
+  'ck-big':         'Ele estava mais fora do que o relógio deste computador explicaria (a hora '
+                  + 'foi mudada?), então o ajuste ficou como estava.',
+  'ck-changed':     'O ajuste foi mudado à mão desde que o relógio foi acertado: o aprendizado '
+                  + 'recomeça agora.',
+  'ck-none':        'Nada aprendido desde que foi conectado. Deixe-o conectado e volte a esta '
+                  + 'página daqui a seis horas ou mais.',
+  'ck-set-done':    'Ajuste definido em {ppm} ppm. O relógio foi acertado de novo, e o '
+                  + 'aprendizado recomeça agora.',
+  'ck-cleared':     'Ajuste removido. O relógio foi acertado de novo, e o aprendizado recomeça '
+                  + 'agora.',
+  'ck-range':       'O ajuste vai de \u2212300 a +300 ppm.',
+  'ck-read-failed': 'Não foi possível ler o relógio: {msg}',
   'fw-keys':        'Esta atualização apaga as chaves SSH da posição {slots}. As chaves '
                   + 'públicas deixam de funcionar onde estiverem instaladas, e é preciso '
                   + 'criar e instalar chaves novas.',

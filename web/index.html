@@ -428,6 +428,19 @@
 <p class="note" id="sg-note"></p>
 </div>
 
+<div id="tkclock" hidden>
+<h2 data-t="ck-summary">Clock</h2>
+<p class="dim prose" data-t="ck-why"></p>
+<p id="ckstate" class="prose"></p>
+<div class="bar">
+  <label><span data-t="ck-trim-label">Trim, ppm</span>
+    <input id="cktrim" type="number" step="0.01" min="-300" max="300" size="8"></label>
+  <button id="cksettrim" data-t="ck-set">Set</button>
+  <button id="ckcleartrim" class="link" data-t="ck-clear">Clear</button>
+</div>
+<p class="note" id="ck-note"></p>
+</div>
+
 <h2 data-t="sec-summary">Password</h2>
 <p class="dim prose" id="secwhy"></p>
 <div class="bar">
@@ -1346,7 +1359,9 @@ async function enterBoard() {
   const got = await readTable();
   lockRead(await eeRead(prof().lockAddr, LOCK_LEN));
   note('sg-note', '');
+  note('ck-note', '');
   await signerRead();
+  await tkClockRead();          /* after setClock(): what that set learned */
   drawSecurity();
   if (!got) note('table-note', t('read-none'), 'dim');
 }
@@ -1467,6 +1482,87 @@ function signerKeygen(slot) {
     note('sg-note', t('sg-made', { slot, fp: now.keys[slot].fp }), 'ok');
   });
 }
+
+/* ---- TapKey's clock (app 23) ------------------------------------------
+ *
+ * The board keeps time by the computer's USB frames, so it runs as fast or
+ * slow as the computer's crystal; the trim (0x3B0, 0.01 ppm) takes that
+ * out. App 23 learns it: each set of a clock already running -- the one on
+ * the way in here, setClock() -- judges the time since the set before, and
+ * after six hours or more without a replug, the host awake, trims by what
+ * it was off by. CLOCK's read says what the last set made of it.
+ */
+const FW_TK_LEARN = 23, TK_TRIM_ADDR = 0x3B0;
+let tkClock = null;
+
+const hasTkClock = () => isTapKey() && !!core && fwOnBoard >= FW_TK_LEARN;
+
+async function tkClockRead() {
+  tkClock = null;
+  if (hasTkClock()) {
+    try {
+      const r = await ask(F_CLOCK);
+      const i16 = i => (r[i] | r[i + 1] << 8) << 16 >> 16;
+      const u32 = i => (r[i] | r[i + 1] << 8 | r[i + 2] << 16 | r[i + 3] << 24) >>> 0;
+      tkClock = { trim: i16(11), what: r[16], corr: i16(17), err: u32(19) | 0,
+                  span: u32(23), since: u32(27), on: !!r[31], timer: u32(32) };
+    } catch (e) {
+      note('ck-note', t('ck-read-failed', { msg: e.message }), 'bad');
+    }
+  }
+  drawTkClock();
+  return tkClock;
+}
+
+const ppmText = p => (p > 0 ? '+' : p < 0 ? '\u2212' : '') + Math.abs(p).toFixed(2);
+const hoursText = s => (s / 3600).toFixed(s < 36000 ? 1 : 0);
+
+function drawTkClock() {
+  $('tkclock').hidden = !hasTkClock();
+  if (!hasTkClock()) return;
+  $('cksettrim').disabled = $('ckcleartrim').disabled = busy;
+  if (!tkClock) { $('ckstate').textContent = ''; return; }
+  const c = tkClock, trim = c.trim / 100;
+  if (document.activeElement !== $('cktrim')) $('cktrim').value = trim.toFixed(2);
+  const lines = [t(c.trim ? 'ck-trim' : 'ck-untrimmed',
+                   { ppm: ppmText(trim), day: (Math.abs(trim) * 0.0864).toFixed(1) })];
+  const off = { s: (c.err / 1000 > 0 ? '+' : c.err < 0 ? '\u2212' : '')
+                   + Math.abs(c.err / 1000).toFixed(3),
+                h: hoursText(c.span),
+                ppm: c.span ? ppmText(c.err / 1000 / c.span * 1e6) : '0' };
+  switch (c.what) {
+  case 1: lines.push(t('ck-applied', { ...off, corr: ppmText(c.corr / 100) })); break;
+  case 2: lines.push(t('ck-short', { h: hoursText(c.span) })); break;
+  case 3: lines.push(t('ck-slept', { h: hoursText(c.span) })); break;
+  case 4: lines.push(t('ck-big')); break;
+  case 5: lines.push(t('ck-changed')); break;
+  default: lines.push(t('ck-none'));
+  }
+  $('ckstate').textContent = lines.join(' ');
+}
+
+/* The trim by hand: a WRITE, so the hold (and the password). It voids the
+   interval running, so the clock is set again to begin another. */
+function tkTrimWrite(ppm) {
+  run('ck-note', async () => {
+    const v = ppm === null ? 0xFFFF : Math.round(ppm * 100) & 0xFFFF;
+    await eeWrite(TK_TRIM_ADDR, Uint8Array.from([v & 255, v >> 8]));
+    await setClock();
+    await tkClockRead();
+    note('ck-note', t(ppm === null ? 'ck-cleared' : 'ck-set-done',
+                      { ppm: ppmText(ppm ?? 0) }), 'ok');
+  });
+}
+
+$('cksettrim').onclick = () => {
+  const v = $('cktrim').value.trim(), ppm = Number(v);
+  if (v === '' || !isFinite(ppm) || Math.abs(ppm) > 300) {
+    note('ck-note', t('ck-range'), 'bad');
+    return;
+  }
+  tkTrimWrite(ppm);
+};
+$('ckcleartrim').onclick = () => tkTrimWrite(null);
 
 /* What every action does first: the window, waited for if it has lapsed, and
    the password given again if the board has forgotten it. */
@@ -1608,6 +1704,7 @@ function drawSecurity() {
   $('setpass').disabled = busy || !$('passval').value;
   $('unsec').hidden = isTapKey();       /* a Digispark's way back only */
   drawSigner();
+  drawTkClock();
   drawLock();
   drawKey();
   drawFirmware();

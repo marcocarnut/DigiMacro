@@ -126,6 +126,22 @@ const hex = b => Buffer.from(b).toString('hex');
     check(msg === want, `${text.slice(-40)}: ${msg}`);
   }
 
+  console.log('9. a DigiMacro image onto a TapKey: the table, the settings moved, the rest kept');
+  const dmImg = new Uint8Array(512).map((_, i) => (i * 7 + 3) & 0xFF);
+  const own = new Uint8Array(32).map((_, i) => 0xA0 + i);
+  const conv = bk.digimacroToTapkey(dmImg, own);
+  check(conv.length === 0x3C0, `the TapKey image is ${conv.length} bytes`);
+  check(hex(conv.slice(0, 0x1E0)) === hex(dmImg.slice(0, 0x1E0)), 'the table at 0, as it was');
+  check(conv.slice(0x1E0, 0x380).every(b => b === 0xFF), 'the rest of the table empty');
+  check(hex(conv.slice(0x380, 0x3A0)) === hex(dmImg.slice(0x1E0, 0x200)),
+        'the settings at 0x380, each at its offset');
+  check(hex(conv.slice(0x3A0)) === hex(own), "the TapKey's signer bytes and trim kept");
+  for (const [a, b] of [[new Uint8Array(511), own], [dmImg, new Uint8Array(31)]]) {
+    msg = null;
+    try { bk.digimacroToTapkey(a, b); } catch (e) { msg = e.message; }
+    check(msg === 'backup-not-one', `the wrong sizes refused: ${msg}`);
+  }
+
   console.log(fails ? '\nSOME CHECKS FAILED' : '\nall checks passed');
   process.exit(fails ? 1 : 0);
 })();

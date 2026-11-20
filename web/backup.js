@@ -221,6 +221,26 @@ async function openBackupInner(text, password) {
   return image;
 }
 
+/* A DigiMacro's image as a TapKey's. TapKey kept DigiMacro's map in two
+   pieces: the table from 0 (its own goes on to 0x380, so the rest of it is
+   empty -- 0xFF, where a walk stops), and the 32 bytes of settings at 0x380
+   instead of 0x1E0, each at the same offset -- password, the secrets' check
+   value, the lockout, the power-on macro. `own` is what the TapKey holds at
+   0x3A0..0x3BF, its signer's bytes and its clock's trim, which stay: a
+   DigiMacro has neither. Its serial number, in the settings, comes along
+   unused: a TapKey says its chip's. */
+const DM_TABLE_TOP = 0x1E0, TK_SETTINGS = 0x380, SETTINGS_LEN = 32, TK_OWN = 0x3A0;
+
+function digimacroToTapkey(dm, own) {
+  if (dm.length !== BACKUP_BOARDS.digimacro || own.length !== BACKUP_BOARDS.tapkey - TK_OWN)
+    throw new Error('backup-not-one');
+  const tk = new Uint8Array(BACKUP_BOARDS.tapkey).fill(0xFF);
+  tk.set(dm.subarray(0, DM_TABLE_TOP), 0);
+  tk.set(dm.subarray(DM_TABLE_TOP, DM_TABLE_TOP + SETTINGS_LEN), TK_SETTINGS);
+  tk.set(own, TK_OWN);
+  return tk;
+}
+
 if (typeof module !== 'undefined')
   module.exports = { scrypt, makeBackup, openBackup, readBackupHeader, SCRYPT,
-                     BACKUP_BOARDS };
+                     BACKUP_BOARDS, digimacroToTapkey };

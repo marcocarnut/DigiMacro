@@ -414,6 +414,8 @@
   <button id="keynew" data-t="key-new">Make a key</button>
   <button id="keyload" data-t="key-load">Load the key file</button>
   <input id="keyfile" type="file" hidden>
+  <select id="keypick" hidden></select>
+  <button id="keyuse" data-t="key-use" hidden>Use this key</button>
   <button id="keydel" data-t="key-remove">Remove the key</button>
   <button id="keysave" data-t="save">Save</button>
 </div>
@@ -1913,7 +1915,10 @@ function drawKey() {
   $('keystate').textContent = lines.join(' ');
   $('keystate').className = 'prose' + (!keySet() && secrets ? ' bad' : '');
   $('keydel').hidden = !keySet();
-  $('keyload').hidden = !keySet() || !!secretKey;
+  /* with a key on the board, to open its secrets; with none, to take one
+     already in use elsewhere (another board's, a DigiMacro's) */
+  $('keyload').hidden = !!secretKey;
+  $('keyload').textContent = t(keySet() ? 'key-load' : 'key-load-existing');
   $('keynew').textContent = t(keySet() ? 'key-replace' : 'key-new');
   const w = keyWaitWanted();
   $('keysave').disabled = busy || w === null || w === keyWaitSaved;
@@ -1933,13 +1938,30 @@ function download(name, text) {
    sealed with the old one, and are sealed again with it -- which needs the
    old one, and nothing on screen not yet written, since the table goes
    with them. */
-$('keynew').onclick = () => {
+$('keynew').onclick = () => useKey(crypto.getRandomValues(new Uint8Array(KEY_LEN)), null);
+
+/* A key into use: a new one, or (from) one already in another board's line
+   of a key file. Its check value written, or the table sealed with it. */
+function useKey(key, from) {
+  /* secrets sealed on a board that says no key (its check value lost):
+     the key taken may be the one that opens them */
+  if (from && rowsSealed(macros)) {
+    const unchanged = snapshot() === saved;
+    const open = blob => openSecret(key, blob);
+    macros = macros.map(r => {
+      if (!r.sealed) return r;
+      try { return { code: r.code, text: decodeMacro(encodeMacro(full(r)), open) }; }
+      catch (e) { return r; }
+    });
+    if (unchanged) saved = snapshot();
+    draw();
+  }
   if (rowsSealed(macros)) { note('key-note', t('key-sealed-left'), 'bad'); return; }
   const secrets = savedSecrets;
   if (secrets && snapshot() !== saved) { note('key-note', t('key-write-first'), 'bad'); return; }
   run('key-note', async () => {
     const was = secretKey;
-    secretKey = crypto.getRandomValues(new Uint8Array(KEY_LEN));
+    secretKey = key;
     try {
       await eeWrite(prof().keyWaitAddr, Uint8Array.from([keyWaitWanted() ?? 6]));
       if (secrets) await writeTable(tableBytes(), 'key-note');
@@ -1952,9 +1974,51 @@ $('keynew').onclick = () => {
     await keyRead();
     await refreshState();
     if (secrets) saved = snapshot();
+    keyPickHide();
     draw();
-    note('key-note', t('key-made', { file }), 'ok');
+    note('key-note', t(from ? 'key-adopted' : 'key-made', { file, from }), 'ok');
   });
+}
+
+function keyPickHide() {
+  $('keypick').hidden = $('keyuse').hidden = true;
+  $('keypick').textContent = '';
+}
+
+/* The key file's lines: [name, 32 hex digits] */
+const keyLines = text => text.split(/\r?\n/)
+  .map(l => l.trim().split(/\s+/)).filter(w => w.length >= 2 && !w[0].startsWith('#'));
+const keyOf = hex => Uint8Array.from(hex.match(/../g).map(h => parseInt(h, 16)));
+
+/* No key on the board: one from the file goes into use -- this board's
+   line if it has one, the only one, or the one picked. */
+function adoptFrom(lines) {
+  const ok = lines.filter(w => /^[0-9a-f]{32}$/i.test(w[1]));
+  if (!ok.length) {
+    note('key-note', t(lines.some(w => /^[0-9a-f]{16}$/i.test(w[1])) ? 'key-v2-host'
+                                                                     : 'key-file-none'), 'bad');
+    return;
+  }
+  const mine = ok.find(w => serial && w[0].toUpperCase() === serial);
+  if (mine || ok.length === 1) {
+    const w = mine || ok[0];
+    useKey(keyOf(w[1]), w[0]);
+    return;
+  }
+  const sel = $('keypick');
+  sel.textContent = '';
+  for (const w of ok) {
+    const o = document.createElement('option');
+    o.value = w[1];
+    o.textContent = w[0];
+    sel.append(o);
+  }
+  sel.hidden = $('keyuse').hidden = false;
+  note('key-note', t('key-pick'), 'dim');
+}
+$('keyuse').onclick = () => {
+  const sel = $('keypick');
+  if (sel.value) useKey(keyOf(sel.value), sel.selectedOptions[0].textContent);
 };
 
 /* The key file again, to open this board's secrets: its line for this
@@ -1963,8 +2027,8 @@ $('keyload').onclick = () => { $('keyfile').value = ''; $('keyfile').click(); };
 $('keyfile').onchange = async () => {
   const f = $('keyfile').files[0];
   if (!f) return;
-  const lines = (await f.text()).split(/\r?\n/)
-    .map(l => l.trim().split(/\s+/)).filter(w => w.length >= 2 && !w[0].startsWith('#'));
+  const lines = keyLines(await f.text());
+  if (!keySet()) { adoptFrom(lines); return; }
   const mine = lines.filter(w => w[0].toUpperCase() === serial);
   /* without its serial's line (a TapKey before app 22 does not say it, and
      its first key files say TAPKEY): the line whose key is the one the
@@ -1993,6 +2057,16 @@ $('keyfile').onchange = async () => {
   });
   if (unchanged) saved = snapshot();
   draw();
+  /* found under another board's name (a DigiMacro's whose backup came
+     here, a TapKey's first files saying TAPKEY): digimacro-host sends a
+     key to the board its line names, so this board's line is offered */
+  if (serial && line[0].toUpperCase() !== serial) {
+    const file = `${prof().kind}-${serial}.key`;
+    download(file, `# ${t('key-file-comment', { serial, board: prof().name })}\n`
+                 + `${serial} ${hexOf(key)}\n`);
+    note('key-note', t('key-opened-other', { from: line[0], file }), 'ok');
+    return;
+  }
   note('key-note', t('key-opened'), 'ok');
 };
 
@@ -2092,20 +2166,27 @@ $('bkfile').onchange = async () => {
     bkText = text;
     $('bkpass').hidden = !bkHead.encrypted;
     $('bkrestore').disabled = busy;
+    const other = bkHead.board !== prof().kind && !convertible(bkHead.board);
     note('bk-note', t(bkHead.encrypted ? 'bk-file-locked' : 'bk-file-plain', bkHead)
-                  + (bkHead.board !== prof().kind
-                     ? ' ' + t('bk-other-board', { file: bkHead.name, board: prof().name }) : ''),
-         bkHead.board !== prof().kind ? 'bad' : 'dim');
+                  + (other ? ' ' + t('bk-other-board', { file: bkHead.name, board: prof().name })
+                     : convertible(bkHead.board) ? ' ' + t('bk-from-digimacro') : ''),
+         other ? 'bad' : 'dim');
   } catch (e) {
     note('bk-note', errText(e), 'bad');
   }
 };
 
+/* A DigiMacro's backup onto a TapKey: moved to TapKey's places as it goes
+   (backup.js, digimacroToTapkey). Never the other way: TapKey's table is
+   bigger, and it has what DigiMacro has not. */
+const convertible = from => from === 'digimacro' && prof().kind === 'tapkey';
+
 $('bkrestore').onclick = async () => {
   if (!bkText || busy) return;
   /* The layouts differ: a table where the settings are, a password where
-     the table is. Never across. */
-  if (bkHead.board !== prof().kind) {
+     the table is. Never across, but for the one way that is moved. */
+  const conv = convertible(bkHead.board);
+  if (bkHead.board !== prof().kind && !conv) {
     note('bk-note', t('bk-other-board', { file: bkHead.name, board: prof().name }), 'bad');
     return;
   }
@@ -2132,6 +2213,8 @@ $('bkrestore').onclick = async () => {
   try {
     note('bk-note', t(pw === null ? 'gate-reading' : 'bk-deriving'), 'dim');
     image = await openBackup(text, pw);
+    /* the TapKey's own bytes (0x3A0..) are filled in below, from the board */
+    if (conv) image = digimacroToTapkey(image, new Uint8Array(BACKUP_BOARDS.tapkey - TK_SIGNER_OWN));
     /* The password inside must be one somebody knows: none, or the one this
        file was opened with -- which is what Save a backup always writes. A
        file saying otherwise would lock the board against its owner, with no
@@ -2155,6 +2238,8 @@ $('bkrestore').onclick = async () => {
        reusing a keystream) or bind another share, so the board's own stay:
        app 23 skips them on WRITE anyway, older apps do not. */
     if (isTapKey()) image.set(await eeRead(TK_SIGNER_OWN, TK_SIGNER_OWN_LEN), TK_SIGNER_OWN);
+    /* ...and from a DigiMacro, which has no trim either: the board's too */
+    if (conv) image.set(await eeRead(TK_TRIM_ADDR, image.length - TK_TRIM_ADDR), TK_TRIM_ADDR);
     if (fwOnBoard < F_FIRST_SECRET && unpackTable(image.slice(0, p.tableTop))
                                         .some(([, body]) => hasSecret(body)))
       throw new Error(t('secret-old-fw', { fw: F_FIRST_SECRET }));
@@ -2186,6 +2271,10 @@ $('bkrestore').onclick = async () => {
     /* TapKey's serial is the chip's own: nothing restored changes it. A
        backup from another chip brings that chip's secrets key, whose line
        in the key file names the other serial. */
+    if (conv) {
+      note('bk-note', t('bk-restored-from-digimacro', { from: bkHead.serial, serial }), 'ok');
+      return;
+    }
     if (!p.serial) {
       const other = /^[0-9A-F]{20}$/.test(bkHead.serial) && serial && bkHead.serial !== serial;
       note('bk-note', other ? t('bk-restored-other-chip', { from: bkHead.serial, serial })

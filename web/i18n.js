@@ -201,6 +201,14 @@ en: {
   'bk-restored-other-chip': 'Restored. That backup came from board {from}, and this '
                   + 'is {serial}: a TapKey keeps its own serial. If the key file has a line '
                   + 'for {from}, change it to {serial} for this board.',
+  'bk-from-digimacro': 'It is from a DigiMacro: its macros and settings go to their places '
+                  + 'on this TapKey (the table at the start, the settings at 0x380). The '
+                  + 'TapKey keeps its own serial number, SSH keys and clock trim.',
+  'bk-restored-from-digimacro': 'Restored from DigiMacro {from}: its macros, power-on macro, '
+                  + 'lockout, password and secrets\' key check are on this TapKey now. '
+                  + 'The secrets need the same key as before: load your host.key under '
+                  + 'Secrets, and the page saves its line for {serial}, so digimacro-host '
+                  + 'sends it here too.',
   'bk-other-board': 'That backup is from a {file} board, and this is a {board}: '
                   + 'their memory is laid out differently, so it cannot be '
                   + 'restored here.',
@@ -231,6 +239,15 @@ en: {
   'key-replace':    'Make a new key',
   'key-load':       'Load the key file',
   'key-remove':     'Remove the key',
+  'key-load-existing': 'Use a key you have',
+  'key-use':        'Use this key',
+  'key-pick':       'That file has keys for other boards, none for this one: pick the one to '
+                  + 'use here too.',
+  'key-file-none':  'That file has no key in it.',
+  'key-adopted':    'This board now uses the key of {from}, and its line for this board is '
+                  + 'saved as {file}. Add that line to ~/.config/digimacro/host.key (on '
+                  + 'Windows, %APPDATA%\\digimacro\\host.key) on each computer it should '
+                  + 'work with.',
   'key-none':       'This board has no key for secrets.',
   'key-none-secrets': 'Some macros have secrets, but this board has no key for '
                   + 'them: make one, and the page encrypts them when it writes.',
@@ -249,6 +266,9 @@ en: {
                   + 'or changed again.',
   'key-removed':    'The key is gone from the board.',
   'key-opened':     'The key fits: the secrets are open in this page.',
+  'key-opened-other': 'The key fits, from {from}\'s line: the secrets are open in this page. '
+                  + 'That line names another board, so this board\'s is saved as {file}: add it '
+                  + 'to ~/.config/digimacro/host.key (on Windows, %APPDATA%\\digimacro\\host.key).',
   'key-not-this':   'That key is not this board\'s: it opens none of its secrets.',
   'key-not-in-file': 'That file has no key for board {serial}.',
   'key-v2-host':    'That is a v2 host key, which firmware 16 no longer uses. '
@@ -911,6 +931,15 @@ pt: {
   'bk-restored-other-chip': 'Restaurado. Essa cópia veio da placa {from}, e esta é a '
                   + '{serial}: um TapKey mantém o seu próprio número de série. Se o arquivo de '
                   + 'chaves tiver uma linha para {from}, troque-a por {serial} para esta placa.',
+  'bk-from-digimacro': 'Ela é de um DigiMacro: as macros e configurações vão para os '
+                  + 'lugares delas neste TapKey (a tabela no início, as configurações em '
+                  + '0x380). O TapKey mantém seu próprio número de série, chaves SSH e '
+                  + 'ajuste do relógio.',
+  'bk-restored-from-digimacro': 'Restaurado do DigiMacro {from}: as macros, a macro de '
+                  + 'inicialização, o bloqueio, a senha e a verificação da chave dos segredos '
+                  + 'estão neste TapKey agora. Os segredos precisam da mesma chave de antes: '
+                  + 'carregue seu host.key em Segredos, e a página salva a linha dele para '
+                  + '{serial}, para o digimacro-host enviá-la para cá também.',
   'bk-other-board': 'Essa cópia é de uma placa {file}, e esta é uma {board}: a '
                   + 'memória das duas é organizada de outro jeito, então ela não '
                   + 'pode ser restaurada aqui.',
@@ -942,6 +971,15 @@ pt: {
   'key-replace':    'Criar uma chave nova',
   'key-load':       'Carregar o arquivo da chave',
   'key-remove':     'Remover a chave',
+  'key-load-existing': 'Usar uma chave que você já tem',
+  'key-use':        'Usar esta chave',
+  'key-pick':       'Esse arquivo tem chaves de outras placas, nenhuma desta: escolha a que '
+                  + 'vai ser usada aqui também.',
+  'key-file-none':  'Esse arquivo não tem chave nenhuma.',
+  'key-adopted':    'Esta placa agora usa a chave de {from}, e a linha dela para esta placa '
+                  + 'foi salva como {file}. Acrescente essa linha a '
+                  + '~/.config/digimacro/host.key (no Windows, %APPDATA%\\digimacro\\host.key) '
+                  + 'em cada computador com que ela deve funcionar.',
   'key-none':       'Esta placa não tem chave para segredos.',
   'key-none-secrets': 'Algumas macros têm segredos, mas esta placa não tem chave '
                   + 'para eles: crie uma, e a página os cifra ao gravar.',
@@ -960,6 +998,10 @@ pt: {
                   + 'podem mais ser lidos nem mudados.',
   'key-removed':    'A chave saiu da placa.',
   'key-opened':     'A chave serve: os segredos estão abertos nesta página.',
+  'key-opened-other': 'A chave serve, da linha de {from}: os segredos estão abertos nesta '
+                  + 'página. Essa linha é de outra placa, então a desta foi salva como {file}: '
+                  + 'acrescente-a a ~/.config/digimacro/host.key (no Windows, '
+                  + '%APPDATA%\\digimacro\\host.key).',
   'key-not-this':   'Essa chave não é desta placa: não abre nenhum segredo dela.',
   'key-not-in-file': 'Esse arquivo não tem chave para a placa {serial}.',
   'key-v2-host':    'Essa é uma chave de computador da v2, que o firmware 16 não '

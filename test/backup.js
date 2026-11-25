@@ -142,6 +142,30 @@ const hex = b => Buffer.from(b).toString('hex');
     check(msg === 'backup-not-one', `the wrong sizes refused: ${msg}`);
   }
 
+  console.log('10. a TapKey image onto a DigiMacro: the table converted, the serial its own');
+  {
+    const tb = require('../web/table.js');
+    tb.setBoard('tapkey');
+    const tkImg = new Uint8Array(0x3C0).fill(0xFF);
+    tkImg.set(tb.encodeTable([{ code: '.', text: 'a{tone A4:5}b' }, { code: '-', text: '{sign 1}c' }]));
+    const sets = new Uint8Array(32).map((_, i) => 0x40 + i);
+    sets[0x13] = tb.header('-');                        /* the power-on macro: one that goes */
+    tkImg.set(sets, 0x380);
+    tkImg.set(new Uint8Array(32).fill(0x77), 0x3A0);    /* TapKey's own: not DigiMacro's */
+    const mine = Uint8Array.from([1, 2, 3, 4]);
+    const r = bk.tapkeyToDigimacro(tkImg, mine, tb.tableToDigimacro, tb.header);
+    tb.setBoard('digimacro');
+    check(r.image.length === 512, `DigiMacro's image is ${r.image.length} bytes`);
+    check(hex(r.image.slice(0x1E0, 0x1E4)) === '01020304', "the DigiMacro's own serial");
+    check(hex(r.image.slice(0x1E4, 0x1F3)) === hex(sets.slice(4, 0x13)), 'the settings, each at its offset');
+    check(r.image[0x1F3] === 0xFF, 'a power-on macro that went: none');
+    check(hex(r.image.slice(0x1F4)) === hex(sets.slice(0x14)), 'the password where the core checks it');
+    const rows = tb.decodeTable(r.image);
+    check(rows.length === 1 && rows[0].text === 'ab', `the table: ${JSON.stringify(rows)}`);
+    check(r.dropped.join() === '-' && r.toned.join() === '.', `what changed: ${r.dropped} / ${r.toned}`);
+    check(r.image.slice(rows.length ? 4 : 0, 0x1E0).includes(0xFF), 'ends inside 0x1E0');
+  }
+
   console.log(fails ? '\nSOME CHECKS FAILED' : '\nall checks passed');
   process.exit(fails ? 1 : 0);
 })();

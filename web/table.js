@@ -125,12 +125,23 @@ const BOARDS = {
 };
 const BOARD_TAPKEY = 1;     /* INFO [20]: TapKey on a Beetle */
 
+/* The USB IDs the boards' firmware answers on, DigiMacro's and TapKey's
+   alike: which board it is comes from INFO (boardOf), never from the ID.
+   The shared V-USB keyboard ID for now; the pid.codes one goes here when it
+   comes, and the old stays for the boards already out. */
+const BOARD_IDS = [{ vendorId: 0x16c0, productId: 0x27db }];
+const isBoardId = d => BOARD_IDS.some(i => i.vendorId === d.vendorId && i.productId === d.productId);
+
 /* Which board an INFO answer is from: a profile, or null for one this page
-   does not know -- a core above DigiMacro's that does not say TapKey. A v1
-   board (protocol 2) says its firmware in [4], not a core, and is DigiMacro. */
+   does not know. INFO [20] says it: 1 TapKey, 0 DigiMacro, whose core zeroes
+   the answer before filling in [1..19] and whose app writes only [5..7]. So
+   it holds whatever the core's version, and whatever USB ID the boards come
+   to share. A v1 board (protocol 2) says its firmware in [4], not a core,
+   and is DigiMacro. */
 function boardOf(info) {
-  if (info[3] < 3 || info[4] <= 5) return BOARDS.digimacro;
-  return info[20] === BOARD_TAPKEY ? BOARDS.tapkey : null;
+  if (info[3] < 3) return BOARDS.digimacro;
+  return info[20] === BOARD_TAPKEY ? BOARDS.tapkey
+       : info[20] === 0 ? BOARDS.digimacro : null;
 }
 
 let board = BOARDS.digimacro;
@@ -1362,6 +1373,66 @@ function decodeTable(bytes, key = null) {
   return entries.map(([code, body]) => ({ code, text: decodeMacro(body, open) }));
 }
 
+/* A TapKey's table as a DigiMacro's (a TapKey backup restored onto a
+   DigiMacro): what DigiMacro cannot do taken out, and the rest encoded
+   again as DigiMacro's, which also checks it fits its 480 bytes.
+
+   {sign N} and {refuse} take the whole macro with them: what follows one
+   plays only once the signer acted, so on a DigiMacro it would play on
+   every tap. So does a macro that goes on into one that went. {tone} is
+   taken out and the macro kept. Whole escapes, as the walk steps them: a
+   tone's notes may look like anything (0x01..03, 0x80..83), and left
+   behind they would put DigiMacro's walk out of step for every macro after.
+   Secrets go over sealed as they are: a {tone} inside one, out of sight,
+   stops that macro there on DigiMacro (0x81 F0 is a goto to a header that
+   cannot be), which is harmless.
+
+   Gives { bytes, dropped, toned }: the table, and the codes left out and
+   the codes that lost a {tone}. Throws as encodeTable does (too-big). */
+function tableToDigimacro(tk) {
+  const was = board;
+  try {
+    setBoard('tapkey');
+    const entries = [], dropped = [], toned = [];
+    for (const [code, body] of unpackTable(tk)) {
+      const out = [];
+      let sign = false, tone = false;
+      for (let i = 0; i < body.length;) {
+        const n = escStep(body, i);
+        if (body[i] === ESC_JUMP && (body[i + 1] === JUMP_SIGN || body[i + 1] === JUMP_REFUSE))
+          sign = true;
+        else if (body[i] === ESC_JUMP && body[i + 1] === JUMP_TONE)
+          tone = true;
+        else
+          for (let k = 0; k < n && i + k < body.length; k++) out.push(body[i + k]);
+        i += n;
+      }
+      if (sign) { dropped.push(code); continue; }
+      if (tone) toned.push(code);
+      entries.push([code, out]);
+    }
+    /* ...and whatever went on into one that went, until none does */
+    for (let more = true; more;) {
+      more = false;
+      const gone = new Set(dropped.map(header));
+      for (let j = entries.length - 1; j >= 0; j--) {
+        const f = entryFate(entries[j][1]);
+        if (f.goes !== null && gone.has(f.goes)) {
+          dropped.push(entries[j][0]);
+          entries.splice(j, 1);
+          more = true;
+        }
+      }
+    }
+    setBoard('digimacro');
+    const rows = entries.map(([code, body]) => ({ code, text: decodeMacro(body) }));
+    return { bytes: encodeTable(rows), dropped,
+             toned: toned.filter(c => !dropped.includes(c)) };
+  } finally {
+    board = was;
+  }
+}
+
 /* The sample table both the app and the test use, so what gets tested is
    what the button writes. */
 function sampleRows() {
@@ -1374,6 +1445,7 @@ function sampleRows() {
 }
 
 if (typeof module !== 'undefined') module.exports = {
+  BOARD_IDS, isBoardId, tableToDigimacro,
   ESC_PAUSE, ESC_MOD, ESC_REPEAT, ESC_JUMP, SHIFT, TABLE_TOP, MAX_SYM,
   ESC_MARK, ESC_HOST, HOST_SILENT, HOST_LOUD, macroWarnings,
   ESC_IR, SECRET_QUIET, SECRET_LOUD, JUMP_CLEAR, JUMP_ALONE, CHECK_ADDR, SECRET_MAX, xtea, keyCheck,

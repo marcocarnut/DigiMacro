@@ -10,7 +10,10 @@
  * older core, which only a programmer rewrites.
  */
 
-const WU_VID = 0x16c0, WU_PID = 0x27db, WU_VENDOR_CLASS = 0xff;
+const WU_VENDOR_CLASS = 0xff;
+/* The boards' IDs, table.js's: a global in the page, required under node */
+const wuIds = () => typeof BOARD_IDS !== 'undefined' ? BOARD_IDS : require('./table.js').BOARD_IDS;
+const wuOurId = d => wuIds().some(i => i.vendorId === d.vendorId && i.productId === d.productId);
 const WU_GET_REPORT = 0x01, WU_SET_REPORT = 0x09, WU_FEATURE = 3;
 const WU_MAX = 64;              /* the board answers with what the report has */
 
@@ -62,15 +65,14 @@ function usbHid(usb = typeof navigator !== 'undefined' && navigator.usb) {
     if (!b) boards.set(d, b = new UsbBoard(d));
     return b;
   };
-  const ours = d => d.vendorId === WU_VID && d.productId === WU_PID
-                    && d.configurations.some(wuVendorIface);
+  const ours = d => wuOurId(d) && d.configurations.some(wuVendorIface);
   return {
     async getDevices() { return (await usb.getDevices()).filter(ours).map(board); },
     /* As WebHID's: no board, not an error, when the picker is closed. */
     async requestDevice() {
       try {
-        return [board(await usb.requestDevice({ filters: [
-          { vendorId: WU_VID, productId: WU_PID, classCode: WU_VENDOR_CLASS }] }))];
+        return [board(await usb.requestDevice({ filters: wuIds().map(i =>
+          ({ ...i, classCode: WU_VENDOR_CLASS })) }))];
       } catch (e) {
         if (e.name === 'NotFoundError') return [];
         throw e;

@@ -16,6 +16,14 @@ const STRINGS = {
 en: {
   'lang-name':      'English',
   tagline:          'Tap a code, type a macro.',
+  blurb:            'DigiMacro is a single-key USB device with a bit of an overblown ego: it '
+                  + 'acts as a programmable keyboard or mouse, accepts morse code input from a '
+                  + 'touchpad or infrared remote control commands and can even type your Google '
+                  + 'Authenticator six-digit TOTP codes for you. TapKey does all that and goes '
+                  + 'beyond: it can also act as an SSH signer for login authorization. This page '
+                  + 'allows you to program/configure those devices.',
+  'open-note':      'DigiMacro and TapKey are open hardware and open software designs: free to '
+                  + 'use, build, modify and share.',
   'whats-this':     "what's this?",
   'vk-toggle':      'On-screen keyboard: a phone with the board plugged in has '
                   + 'no other',
@@ -201,6 +209,15 @@ en: {
   'bk-restored-other-chip': 'Restored. That backup came from board {from}, and this '
                   + 'is {serial}: a TapKey keeps its own serial. If the key file has a line '
                   + 'for {from}, change it to {serial} for this board.',
+  'bk-from-tapkey': 'It is from a TapKey: its macros and settings go to their places on '
+                  + 'this DigiMacro, which keeps its own serial number. What a DigiMacro cannot '
+                  + 'do stays behind: macros with {sign N} or {refuse} (and any that go on into '
+                  + 'one), and every {tone}. Its table must fit in 480 bytes.',
+  'bk-tapkey-old-dm': 'A TapKey backup needs DigiMacro firmware {fw}: update this board first.',
+  'bk-restored-from-tapkey': 'Restored from the TapKey backup; this DigiMacro kept its serial '
+                  + 'number, so its key file line still works.',
+  'bk-dropped-sign': 'Left out, being the SSH signer\'s: {codes}.',
+  'bk-dropped-tone': 'Their {tone} taken out, no beeper here: {codes}.',
   'bk-from-digimacro': 'It is from a DigiMacro: its macros and settings go to their places '
                   + 'on this TapKey (the table at the start, the settings at 0x380). The '
                   + 'TapKey keeps its own serial number, SSH keys and clock trim.',
@@ -742,6 +759,15 @@ en: {
 pt: {
   'lang-name':      'Português',
   tagline:          'Toque um código, digite uma macro.',
+  blurb:            'DigiMacro é um dispositivo USB de uma tecla só com um ego meio inchado: '
+                  + 'ele atua como um mouse ou teclado programável, aceita códigos morse via '
+                  + 'sensor de toque ou comandos de um controle remoto infravermelho, e pode até '
+                  + 'digitar seus códigos de autenticação TOTP de seis dígitos do Google '
+                  + 'Authenticator. O TapKey faz isso tudo e vai além: pode atuar também como '
+                  + 'assinador para autorização de login via SSH. Essa página permite '
+                  + 'programar/configurar esses dispositivos.',
+  'open-note':      'DigiMacro e TapKey são projetos abertos de hardware e software: livres para '
+                  + 'usar, montar, modificar e compartilhar.',
   'whats-this':     'o que é isto?',
   'vk-toggle':      'Teclado na tela: um celular com a placa conectada não tem '
                   + 'outro',
@@ -931,6 +957,16 @@ pt: {
   'bk-restored-other-chip': 'Restaurado. Essa cópia veio da placa {from}, e esta é a '
                   + '{serial}: um TapKey mantém o seu próprio número de série. Se o arquivo de '
                   + 'chaves tiver uma linha para {from}, troque-a por {serial} para esta placa.',
+  'bk-from-tapkey': 'Ela é de um TapKey: as macros e configurações vão para os lugares delas '
+                  + 'neste DigiMacro, que mantém seu próprio número de série. O que um DigiMacro '
+                  + 'não sabe fazer fica de fora: macros com {sign N} ou {refuse} (e as que '
+                  + 'continuam numa delas), e todo {tone}. A tabela tem que caber em 480 bytes.',
+  'bk-tapkey-old-dm': 'Uma cópia de um TapKey precisa do firmware {fw} do DigiMacro: atualize '
+                  + 'esta placa antes.',
+  'bk-restored-from-tapkey': 'Restaurado da cópia do TapKey; este DigiMacro manteve seu número '
+                  + 'de série, então a linha dele no arquivo da chave continua valendo.',
+  'bk-dropped-sign': 'Ficaram de fora, por serem do assinador SSH: {codes}.',
+  'bk-dropped-tone': 'Tiveram o {tone} retirado, aqui não há bipe: {codes}.',
   'bk-from-digimacro': 'Ela é de um DigiMacro: as macros e configurações vão para os '
                   + 'lugares delas neste TapKey (a tabela no início, as configurações em '
                   + '0x380). O TapKey mantém seu próprio número de série, chaves SSH e '

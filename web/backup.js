@@ -241,6 +241,29 @@ function digimacroToTapkey(dm, own) {
   return tk;
 }
 
+/* ...and a TapKey's as a DigiMacro's. The table goes through `convert`
+   (table.js, tableToDigimacro: what DigiMacro cannot do taken out, the rest
+   encoded again, 480 bytes at most); the settings come back to 0x1E0 but for
+   the serial (0x1E0..3), which stays the DigiMacro's own, `serial`: its USB
+   serial, which Chrome's permission and the key file's line go by -- and
+   0xFF there would have firmware 19 make a new one. What TapKey's 0x380..3
+   hold is a serial carried over from a DigiMacro, or nothing. A power-on
+   macro that was left out is no more. Gives { image, dropped, toned }. */
+const DM_SERIAL_LEN = 4, AUTO_AT = 0x13, NO_AUTO = 0xFF;
+
+function tapkeyToDigimacro(tk, serial, convert, headerOf) {
+  if (tk.length !== BACKUP_BOARDS.tapkey || serial.length !== DM_SERIAL_LEN)
+    throw new Error('backup-not-one');
+  const { bytes, dropped, toned } = convert(tk.subarray(0, TK_SETTINGS));
+  const dm = new Uint8Array(BACKUP_BOARDS.digimacro).fill(0xFF);
+  dm.set(bytes, 0);
+  dm.set(tk.subarray(TK_SETTINGS, TK_SETTINGS + SETTINGS_LEN), DM_TABLE_TOP);
+  dm.set(serial, DM_TABLE_TOP);
+  if (dropped.some(c => headerOf(c) === dm[DM_TABLE_TOP + AUTO_AT]))
+    dm[DM_TABLE_TOP + AUTO_AT] = NO_AUTO;
+  return { image: dm, dropped, toned };
+}
+
 if (typeof module !== 'undefined')
   module.exports = { scrypt, makeBackup, openBackup, readBackupHeader, SCRYPT,
-                     BACKUP_BOARDS, digimacroToTapkey };
+                     BACKUP_BOARDS, digimacroToTapkey, tapkeyToDigimacro };

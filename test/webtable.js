@@ -676,10 +676,10 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
     b[3] = proto; b[4] = core; b[20] = board; return b;
   };
   check(t.boardOf(info(3, 5, 0)) === t.BOARDS.digimacro, 'core 5 is not DigiMacro');
-  check(t.boardOf(info(3, 4, 1)) === t.BOARDS.digimacro, 'core 4 with [20] set is not DigiMacro');
+  check(t.boardOf(info(3, 4, 1)) === t.BOARDS.tapkey, '[20] = 1 is TapKey, whatever the core says');
   check(t.boardOf(info(2, 9, 1)) === t.BOARDS.digimacro, 'a v1 board is not DigiMacro');
   check(t.boardOf(info(3, 6, 1)) === t.BOARDS.tapkey, 'core 6, board 1, is not TapKey');
-  check(t.boardOf(info(3, 6, 0)) === null, 'core 6 saying no board is taken for one');
+  check(t.boardOf(info(3, 6, 0)) === t.BOARDS.digimacro, '[20] = 0 is DigiMacro, a newer core too');
   check(t.boardOf(info(3, 7, 2)) === null, 'an unknown board is taken for one');
 
   /* DigiMacro's profile is what the constants always said */
@@ -883,6 +883,51 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
     ee.set(t.keyCheck(key), tk.checkAddr);
     check(t.decodeTable(ee, key)[0].text === rows[0].text, 'a {sign} in a secret does not read back');
   }
+  t.setBoard('digimacro');
+}
+
+{
+  console.log('16. a TapKey table as a DigiMacro\'s: {sign}/{refuse} macros out, {tone} out');
+  const tk = t.BOARDS.tapkey;
+  t.setBoard('tapkey');
+  const key = Uint8Array.from({ length: 16 }, (_, i) => i * 17);
+  const rows = [
+    { code: '.',   text: 'hi{tone A4:10 E5:5}there' },      /* loses its tone */
+    { code: '-',   text: '{sign 0}ok' },                    /* goes */
+    { code: '..',  text: '{refuse}no' },                    /* goes */
+    { code: '.-',  text: 'a{goto -}' },                     /* goes on into one that went */
+    { code: '-.',  text: 'b{goto .-}' },                    /* ...and into that */
+    { code: '--',  text: 'x{pause 0.5}{Ctrl+a}y{3}{goto .}' },
+    { code: '...', text: '{tone C5:1 }{secret}pw' },        /* a secret, sealed */
+  ];
+  const ee = new Uint8Array(0x380).fill(0xFF);
+  ee.set(t.encodeTable(rows, { key }));
+  const sealed = t.decodeTable(ee).find(r => r.code === '...').text;
+  const got = t.tableToDigimacro(ee);
+  check(JSON.stringify(got.dropped.sort()) === JSON.stringify(['-', '-.', '.-', '..'].sort()),
+        `dropped: ${got.dropped}`);
+  check(JSON.stringify(got.toned.sort()) === JSON.stringify(['.', '...'].sort()), `toned: ${got.toned}`);
+  check(t.getBoard() === tk, 'the board in force comes back');
+  t.setBoard('digimacro');
+  const back = t.decodeTable(Uint8Array.from([...got.bytes, ...new Array(512 - got.bytes.length).fill(0xFF)]));
+  const text = Object.fromEntries(back.map(r => [r.code, r.text]));
+  check(Object.keys(text).join() === '.,--,...', `kept: ${Object.keys(text)}`);
+  check(text['.'] === 'hithere', `the tone taken out: ${text['.']}`);
+  check(text['--'] === 'x{pause 0.5}{Ctrl+a}y{3}{goto .}', `the rest as it was: ${text['--']}`);
+  check(text['...'] === sealed.replace(/\{tone[^}]*\}/, ''),
+        `the secret over sealed: ${text['...']} / ${sealed}`);
+  const dee = new Uint8Array(512).fill(0xFF);
+  dee.set(got.bytes);
+  dee.set(t.keyCheck(key), t.BOARDS.digimacro.checkAddr);
+  check(t.decodeTable(dee, key).find(r => r.code === '...').text === '{secret}pw',
+        'and it opens on the DigiMacro with the same key');
+  /* too big for DigiMacro's 480 bytes */
+  t.setBoard('tapkey');
+  const big = new Uint8Array(0x380).fill(0xFF);
+  big.set(t.encodeTable([{ code: '.', text: 'x'.repeat(300) }, { code: '-', text: 'y'.repeat(300) }]));
+  let msg = null;
+  try { t.tableToDigimacro(big); } catch (e) { msg = e.message; }
+  check(msg && /480|fit|big/i.test(msg), `too big: ${msg}`);
   t.setBoard('digimacro');
 }
 

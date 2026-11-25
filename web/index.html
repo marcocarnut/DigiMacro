@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DigiMacro</title>
+<title>DigiMacro/TapKey</title>
 <style>
   :root {
     --bg: #fbfbfd; --fg: #16161a; --dim: #6b6b76; --line: #0002;
@@ -200,7 +200,7 @@
 <main>
 <div class="masthead">
   <div class="title">
-    <h1>DigiMacro<a id="whatsthis" class="whats" target="_blank" rel="noopener"
+    <h1>DigiMacro/TapKey<a id="whatsthis" class="whats" target="_blank" rel="noopener"
         data-t="whats-this" href="https://github.com/marcocarnut/DigiMacro#readme">what's this?</a></h1>
     <p data-t="tagline">Tap a code, type a macro.</p>
   </div>
@@ -213,6 +213,8 @@
       <path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.07 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3"/></svg></a>
   </div>
 </div>
+
+<p class="prose dim" data-t="blurb"></p>
 
 <div class="bar">
   <button id="connect" class="primary" data-t="connect">Connect</button>
@@ -501,6 +503,10 @@
 </div>
 
 </section>
+
+<footer class="prose dim">
+  <p data-t="open-note"></p>
+</footer>
 </main>
 
 <!-- Opened from the table's Types heading. -->
@@ -1117,12 +1123,11 @@ async function connect(mayAsk, prefer = null) {
   try {
     /* A device this origin already knows comes back without the picker. */
     const known = (await hid.getDevices())
-      .filter(d => d.vendorId === 0x16c0 && d.productId === 0x27db
-                && d.collections.some(c => c.usagePage === 0xFF00));
+      .filter(d => isBoardId(d) && d.collections.some(c => c.usagePage === 0xFF00));
     dev = known.includes(prefer) ? prefer : known[0];
     if (!dev && mayAsk)
       dev = (await hid.requestDevice(
-               { filters: [{ vendorId: 0x16c0, productId: 0x27db, usagePage: 0xFF00 }] }))[0];
+               { filters: BOARD_IDS.map(i => ({ ...i, usagePage: 0xFF00 })) }))[0];
     if (!dev) return;
     if (!dev.opened) await dev.open();
 
@@ -1196,7 +1201,7 @@ hid?.addEventListener('disconnect', ev => {
 });
 
 hid?.addEventListener('connect', ev => {
-  if (dev || upgrading || ev.device.vendorId !== 0x16c0) return;
+  if (dev || upgrading || !isBoardId(ev.device)) return;
   connect(false);               /* no click behind this, so no picker */
 });
 
@@ -2169,7 +2174,7 @@ $('bkfile').onchange = async () => {
     const other = bkHead.board !== prof().kind && !convertible(bkHead.board);
     note('bk-note', t(bkHead.encrypted ? 'bk-file-locked' : 'bk-file-plain', bkHead)
                   + (other ? ' ' + t('bk-other-board', { file: bkHead.name, board: prof().name })
-                     : convertible(bkHead.board) ? ' ' + t('bk-from-digimacro') : ''),
+                     : convertible(bkHead.board) ? ' ' + t(isTapKey() ? 'bk-from-digimacro' : 'bk-from-tapkey') : ''),
          other ? 'bad' : 'dim');
   } catch (e) {
     note('bk-note', errText(e), 'bad');
@@ -2179,7 +2184,11 @@ $('bkfile').onchange = async () => {
 /* A DigiMacro's backup onto a TapKey: moved to TapKey's places as it goes
    (backup.js, digimacroToTapkey). Never the other way: TapKey's table is
    bigger, and it has what DigiMacro has not. */
-const convertible = from => from === 'digimacro' && prof().kind === 'tapkey';
+const convertible = from => from === 'digimacro' && prof().kind === 'tapkey'
+                          || from === 'tapkey' && prof().kind === 'digimacro';
+/* the DigiMacro firmware a TapKey backup can go onto: the one the page
+   offers anything older ({secret} came in 16, {totp} and the clock in 18) */
+const FW_DM_FROM_TAPKEY = 19;
 
 $('bkrestore').onclick = async () => {
   if (!bkText || busy) return;
@@ -2188,6 +2197,10 @@ $('bkrestore').onclick = async () => {
   const conv = convertible(bkHead.board);
   if (bkHead.board !== prof().kind && !conv) {
     note('bk-note', t('bk-other-board', { file: bkHead.name, board: prof().name }), 'bad');
+    return;
+  }
+  if (conv && !isTapKey() && fwOnBoard < FW_DM_FROM_TAPKEY) {
+    note('bk-note', t('bk-tapkey-old-dm', { fw: FW_DM_FROM_TAPKEY }), 'bad');
     return;
   }
   if (bkHead.encrypted && !$('bkpass').value) {
@@ -2204,6 +2217,7 @@ $('bkrestore').onclick = async () => {
   const text = bkText;          /* this file, whatever is picked meanwhile */
   const p = prof();
   const PASS = p.passAddr, PASS_END = PASS + p.passLen;
+  const from = BOARDS[bkHead.board];    /* the file's layout, until converted */
 
   /* Opened before anything else -- before the hold is asked for, so a wrong
      password costs nobody a hold, and the window is not spent on a second of
@@ -2213,13 +2227,11 @@ $('bkrestore').onclick = async () => {
   try {
     note('bk-note', t(pw === null ? 'gate-reading' : 'bk-deriving'), 'dim');
     image = await openBackup(text, pw);
-    /* the TapKey's own bytes (0x3A0..) are filled in below, from the board */
-    if (conv) image = digimacroToTapkey(image, new Uint8Array(BACKUP_BOARDS.tapkey - TK_SIGNER_OWN));
     /* The password inside must be one somebody knows: none, or the one this
        file was opened with -- which is what Save a backup always writes. A
        file saying otherwise would lock the board against its owner, with no
        way back short of a programmer. */
-    const stored = image.slice(PASS, PASS_END);
+    const stored = image.slice(from.passAddr, from.passAddr + from.passLen);
     const want = new Uint8Array(12);
     if (pw !== null) want.set(bytesOf(pw));
     if (!stored.every(b => b === 0xFF) && (pw === null || stored.some((b, i) => b !== want[i])))
@@ -2230,16 +2242,27 @@ $('bkrestore').onclick = async () => {
     return;
   }
   idle();
-  image[p.lockAddr + 3] = image[p.lockAddr + 4] = 0xFF;  /* the lockout's counts
-                                                   start again: no restoring a lock */
+  let changed = null;           /* a TapKey's table on a DigiMacro: what went */
   run('bk-note', async () => {
+    /* Moved to this board's places, with what is the board's own kept: a
+       TapKey's 0x3A0.. (below), a DigiMacro's serial */
+    if (conv && isTapKey())
+      image = digimacroToTapkey(image, new Uint8Array(BACKUP_BOARDS.tapkey - TK_SIGNER_OWN));
+    if (conv && !isTapKey()) {
+      const r = tapkeyToDigimacro(image, await eeRead(p.serialAddr, 4), tableToDigimacro, header);
+      image = r.image;
+      changed = r;
+    }
+    image[p.lockAddr + 3] = image[p.lockAddr + 4] = 0xFF;  /* the lockout's counts
+                                                   start again: no restoring a lock */
     /* TapKey's signer keeps its share's check and its slots' counters at
        0x3A0..0x3AF. A backup's would rewind the counters (the next key
        reusing a keystream) or bind another share, so the board's own stay:
        app 23 skips them on WRITE anyway, older apps do not. */
     if (isTapKey()) image.set(await eeRead(TK_SIGNER_OWN, TK_SIGNER_OWN_LEN), TK_SIGNER_OWN);
     /* ...and from a DigiMacro, which has no trim either: the board's too */
-    if (conv) image.set(await eeRead(TK_TRIM_ADDR, image.length - TK_TRIM_ADDR), TK_TRIM_ADDR);
+    if (conv && isTapKey())
+      image.set(await eeRead(TK_TRIM_ADDR, image.length - TK_TRIM_ADDR), TK_TRIM_ADDR);
     if (fwOnBoard < F_FIRST_SECRET && unpackTable(image.slice(0, p.tableTop))
                                         .some(([, body]) => hasSecret(body)))
       throw new Error(t('secret-old-fw', { fw: F_FIRST_SECRET }));
@@ -2271,8 +2294,15 @@ $('bkrestore').onclick = async () => {
     /* TapKey's serial is the chip's own: nothing restored changes it. A
        backup from another chip brings that chip's secrets key, whose line
        in the key file names the other serial. */
-    if (conv) {
+    if (conv && isTapKey()) {
       note('bk-note', t('bk-restored-from-digimacro', { from: bkHead.serial, serial }), 'ok');
+      return;
+    }
+    if (conv) {                 /* the DigiMacro's serial stayed: no restart */
+      const lines = [t('bk-restored-from-tapkey')];
+      if (changed.dropped.length) lines.push(t('bk-dropped-sign', { codes: changed.dropped.join(' ') }));
+      if (changed.toned.length) lines.push(t('bk-dropped-tone', { codes: changed.toned.join(' ') }));
+      note('bk-note', lines.join(' '), 'ok');
       return;
     }
     if (!p.serial) {

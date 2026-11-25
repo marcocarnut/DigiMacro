@@ -2256,9 +2256,8 @@ $('bkrestore').onclick = async () => {
     image[p.lockAddr + 3] = image[p.lockAddr + 4] = 0xFF;  /* the lockout's counts
                                                    start again: no restoring a lock */
     /* [+5], hard locks ever lifted with the password, is this board's own
-       history, as its serial is: another board's backup does not bring its
-       count (a same-board restore still writes the file's, as it always has) */
-    if (conv) image[p.lockAddr + 5] = (await eeRead(p.lockAddr + 5, 1))[0];
+       history: no backup brings another count, nor rolls it back */
+    image[p.lockAddr + 5] = (await eeRead(p.lockAddr + 5, 1))[0];
     /* TapKey's signer keeps its share's check and its slots' counters at
        0x3A0..0x3AF. A backup's would rewind the counters (the next key
        reusing a keystream) or bind another share, so the board's own stay:

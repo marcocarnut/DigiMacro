@@ -1,6 +1,6 @@
 /* backup.js -- a board's whole EEPROM, saved to a file and put back.
  *
- * What is saved is the image itself, all 512 bytes (960 on TapKey: as far
+ * What is saved is the image itself, all 512 bytes (960 on KeeTap: as far
  * as READ reaches): the table, the serial
  * number, the key check, the lockout, the power-on macro and the password,
  * exactly as stored. That is the point of a backup -- after a hardened board
@@ -221,14 +221,14 @@ async function openBackupInner(text, password) {
   return image;
 }
 
-/* A DigiMacro's image as a TapKey's. TapKey kept DigiMacro's map in two
+/* A DigiMacro's image as a KeeTap's. KeeTap kept DigiMacro's map in two
    pieces: the table from 0 (its own goes on to 0x380, so the rest of it is
    empty -- 0xFF, where a walk stops), and the 32 bytes of settings at 0x380
    instead of 0x1E0, each at the same offset -- password, the secrets' check
-   value, the lockout, the power-on macro. `own` is what the TapKey holds at
+   value, the lockout, the power-on macro. `own` is what the KeeTap holds at
    0x3A0..0x3BF, its signer's bytes and its clock's trim, which stay: a
    DigiMacro has neither. Its serial number, in the settings, comes along
-   unused: a TapKey says its chip's. */
+   unused: a KeeTap says its chip's. */
 const DM_TABLE_TOP = 0x1E0, TK_SETTINGS = 0x380, SETTINGS_LEN = 32, TK_OWN = 0x3A0;
 
 function digimacroToTapkey(dm, own) {
@@ -241,12 +241,12 @@ function digimacroToTapkey(dm, own) {
   return tk;
 }
 
-/* ...and a TapKey's as a DigiMacro's. The table goes through `convert`
+/* ...and a KeeTap's as a DigiMacro's. The table goes through `convert`
    (table.js, tableToDigimacro: what DigiMacro cannot do taken out, the rest
    encoded again, 480 bytes at most); the settings come back to 0x1E0 but for
    the serial (0x1E0..3), which stays the DigiMacro's own, `serial`: its USB
    serial, which Chrome's permission and the key file's line go by -- and
-   0xFF there would have firmware 19 make a new one. What TapKey's 0x380..3
+   0xFF there would have firmware 19 make a new one. What KeeTap's 0x380..3
    hold is a serial carried over from a DigiMacro, or nothing. A power-on
    macro that was left out is no more. Gives { image, dropped, toned }. */
 const DM_SERIAL_LEN = 4, AUTO_AT = 0x13, NO_AUTO = 0xFF;

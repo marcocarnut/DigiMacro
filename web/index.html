@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DigiMacro/TapKey</title>
+<title>DigiMacro/KeeTap</title>
 <style>
   :root {
     --bg: #fbfbfd; --fg: #16161a; --dim: #6b6b76; --line: #0002;
@@ -200,7 +200,7 @@
 <main>
 <div class="masthead">
   <div class="title">
-    <h1>DigiMacro/TapKey<a id="whatsthis" class="whats" target="_blank" rel="noopener"
+    <h1>DigiMacro/KeeTap<a id="whatsthis" class="whats" target="_blank" rel="noopener"
         data-t="whats-this" href="https://github.com/marcocarnut/DigiMacro#readme">what's this?</a></h1>
     <p data-t="tagline">Tap a code, type a macro.</p>
   </div>
@@ -423,7 +423,7 @@
 </div>
 <p class="note" id="key-note"></p>
 
-<!-- TapKey's signer: what the SSH agent's keys are, read from the board -->
+<!-- KeeTap's signer: what the SSH agent's keys are, read from the board -->
 <div id="signer" hidden>
 <h2 data-t="sg-summary">SSH keys</h2>
 <p class="dim prose" data-t="sg-why"></p>
@@ -664,12 +664,12 @@ const F_FIRST_SECRET = 16;      /* the firmware that opens {secret} */
 
 /* Where things are in the board's EEPROM: the board's profile (table.js,
    BOARDS), chosen at connect from what INFO says -- DigiMacro's table and
-   settings, or TapKey's. Every address below comes from it:
+   settings, or KeeTap's. Every address below comes from it:
 
    the secrets' key: its check value (prof().checkAddr) and how long a
    client's key is held for (keyWaitAddr); and the board's serial number
    (serialAddr), which names the key file so a client can tell boards
-   apart -- on DigiMacro only: TapKey's USB serial is the chip's own, and
+   apart -- on DigiMacro only: KeeTap's USB serial is the chip's own, and
    the bytes there are unused (from app 22 its INFO says it: infoSerial);
 
    the lockout's six bytes (lockAddr), in the firmware's map: three settings,
@@ -1135,7 +1135,7 @@ async function connect(mayAsk, prefer = null) {
     if (String.fromCharCode(b[1], b[2]) !== 'DM') {
       note('connect-note', t('wrong-magic'), 'bad'); dev = null; return;
     }
-    /* Which board: DigiMacro, or TapKey (INFO [20]); its EEPROM layout,
+    /* Which board: DigiMacro, or KeeTap (INFO [20]); its EEPROM layout,
        firmware and {tone} follow from it. One this page does not know is
        left alone rather than written to with the wrong map. */
     const kind = boardOf(b);
@@ -1373,7 +1373,7 @@ async function enterBoard() {
   if (!got) note('table-note', t('read-none'), 'dim');
 }
 
-/* ---- TapKey's SSH keys (app 21) ----------------------------------------
+/* ---- KeeTap's SSH keys (app 21) ----------------------------------------
  *
  * The signer's keys are made on the board, and kept there wrapped with a
  * share only the SSH agent holds: the page never sees the share, nor any
@@ -1398,7 +1398,7 @@ async function sshKey(x, y, slot) {
                                 ...str([4, ...x, ...y])]);
   const b64 = b => btoa(String.fromCharCode(...b));
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', blob));
-  return { line: `ecdsa-sha2-nistp256 ${b64(blob)} tapkey-${slot}`,
+  return { line: `ecdsa-sha2-nistp256 ${b64(blob)} keetap-${slot}`,
            fp: 'SHA256:' + b64(hash).replace(/=+$/, '') };
 }
 
@@ -1490,7 +1490,7 @@ function signerKeygen(slot) {
   });
 }
 
-/* ---- TapKey's clock (app 23) ------------------------------------------
+/* ---- KeeTap's clock (app 23) ------------------------------------------
  *
  * The board keeps time by the computer's USB frames, so it runs as fast or
  * slow as the computer's crystal; the trim (0x3B0, 0.01 ppm) takes that
@@ -1863,10 +1863,10 @@ let secretKey = null;           /* this board's, given this session */
 let boardCheck = null;          /* the check value on the board */
 let keyWaitSaved = null;        /* how long a key is held, in tens of seconds */
 let serial = '';
-/* TapKey's serial is the chip's own, in its USB descriptor, which WebHID
+/* KeeTap's serial is the chip's own, in its USB descriptor, which WebHID
    does not show; from app 22 INFO says it too, in [21..30]: the signature
    row's bytes, each spelled low digit first as the core spells the USB
-   serial (TapKey's core/layout.h, TK_INFO_SERIAL). '' before that. */
+   serial (KeeTap's core/layout.h, TK_INFO_SERIAL). '' before that. */
 let infoSerial = '';
 const FW_TK_SERIAL = 22;
 const tapkeySerial = info =>
@@ -1890,7 +1890,7 @@ async function keyRead() {
     serial = ((sb[0] | sb[1] << 8 | sb[2] << 16 | sb[3] << 24) >>> 0)
              .toString(16).toUpperCase().padStart(8, '0');
   } else {
-    serial = infoSerial;        /* TapKey's: from INFO, or '' (above) */
+    serial = infoSerial;        /* KeeTap's: from INFO, or '' (above) */
   }
   if (serial !== was || (secretKey && hexOf(keyCheck(secretKey)) !== hexOf(boardCheck)))
     secretKey = null;           /* another board, or another key on it */
@@ -2035,7 +2035,7 @@ $('keyfile').onchange = async () => {
   const lines = keyLines(await f.text());
   if (!keySet()) { adoptFrom(lines); return; }
   const mine = lines.filter(w => w[0].toUpperCase() === serial);
-  /* without its serial's line (a TapKey before app 22 does not say it, and
+  /* without its serial's line (a KeeTap before app 22 does not say it, and
      its first key files say TAPKEY): the line whose key is the one the
      board holds, by its check value */
   const fits = w => /^[0-9a-f]{32}$/i.test(w[1]) && hexOf(keyCheck(
@@ -2063,7 +2063,7 @@ $('keyfile').onchange = async () => {
   if (unchanged) saved = snapshot();
   draw();
   /* found under another board's name (a DigiMacro's whose backup came
-     here, a TapKey's first files saying TAPKEY): digimacro-host sends a
+     here, a KeeTap's first files saying TAPKEY): digimacro-host sends a
      key to the board its line names, so this board's line is offered */
   if (serial && line[0].toUpperCase() !== serial) {
     const file = `${prof().kind}-${serial}.key`;
@@ -2167,7 +2167,7 @@ $('bkfile').onchange = async () => {
     const text = await f.text();
     bkHead = readBackupHeader(text);
     bkHead.name = BOARDS[bkHead.board].name;
-    if (!bkHead.serial) bkHead.serial = bkHead.name;    /* TapKey's: none read */
+    if (!bkHead.serial) bkHead.serial = bkHead.name;    /* KeeTap's: none read */
     bkText = text;
     $('bkpass').hidden = !bkHead.encrypted;
     $('bkrestore').disabled = busy;
@@ -2181,12 +2181,12 @@ $('bkfile').onchange = async () => {
   }
 };
 
-/* A DigiMacro's backup onto a TapKey: moved to TapKey's places as it goes
-   (backup.js, digimacroToTapkey). Never the other way: TapKey's table is
+/* A DigiMacro's backup onto a KeeTap: moved to KeeTap's places as it goes
+   (backup.js, digimacroToTapkey). Never the other way: KeeTap's table is
    bigger, and it has what DigiMacro has not. */
 const convertible = from => from === 'digimacro' && prof().kind === 'tapkey'
                           || from === 'tapkey' && prof().kind === 'digimacro';
-/* the DigiMacro firmware a TapKey backup can go onto: the one the page
+/* the DigiMacro firmware a KeeTap backup can go onto: the one the page
    offers anything older ({secret} came in 16, {totp} and the clock in 18) */
 const FW_DM_FROM_TAPKEY = 19;
 
@@ -2242,10 +2242,10 @@ $('bkrestore').onclick = async () => {
     return;
   }
   idle();
-  let changed = null;           /* a TapKey's table on a DigiMacro: what went */
+  let changed = null;           /* a KeeTap's table on a DigiMacro: what went */
   run('bk-note', async () => {
     /* Moved to this board's places, with what is the board's own kept: a
-       TapKey's 0x3A0.. (below), a DigiMacro's serial */
+       KeeTap's 0x3A0.. (below), a DigiMacro's serial */
     if (conv && isTapKey())
       image = digimacroToTapkey(image, new Uint8Array(BACKUP_BOARDS.tapkey - TK_SIGNER_OWN));
     if (conv && !isTapKey()) {
@@ -2258,7 +2258,7 @@ $('bkrestore').onclick = async () => {
     /* [+5], hard locks ever lifted with the password, is this board's own
        history: no backup brings another count, nor rolls it back */
     image[p.lockAddr + 5] = (await eeRead(p.lockAddr + 5, 1))[0];
-    /* TapKey's signer keeps its share's check and its slots' counters at
+    /* KeeTap's signer keeps its share's check and its slots' counters at
        0x3A0..0x3AF. A backup's would rewind the counters (the next key
        reusing a keystream) or bind another share, so the board's own stay:
        app 23 skips them on WRITE anyway, older apps do not. */
@@ -2270,7 +2270,7 @@ $('bkrestore').onclick = async () => {
                                         .some(([, body]) => hasSecret(body)))
       throw new Error(t('secret-old-fw', { fw: F_FIRST_SECRET }));
     note('bk-note', t('writing'), 'dim');
-    /* everything but the password -- on TapKey, what follows it too -- and
+    /* everything but the password -- on KeeTap, what follows it too -- and
        then the password */
     for (const [from, to] of [[0, PASS], [PASS_END, image.length]]) {
       for (let a = from; a < to; a += CHUNK)
@@ -2294,7 +2294,7 @@ $('bkrestore').onclick = async () => {
     await readTable();
     lockRead(await eeRead(p.lockAddr, LOCK_LEN));
 
-    /* TapKey's serial is the chip's own: nothing restored changes it. A
+    /* KeeTap's serial is the chip's own: nothing restored changes it. A
        backup from another chip brings that chip's secrets key, whose line
        in the key file names the other serial. */
     if (conv && isTapKey()) {
@@ -2356,10 +2356,10 @@ const FW_FIRST_REBOOT = 3;
 /* For v2 boards: the firmware above the core, and the core API it was built
    for -- it goes only on a core that speaks the same. */
 let fwHereV2 = null;            /* { app, core, api } */
-/* ...and TapKey's, for TapKey boards only: neither goes on the other */
+/* ...and KeeTap's, for KeeTap boards only: neither goes on the other */
 let fwHereTK = null;            /* { app, core, api, board } */
 const fwHere = () => isTapKey() ? fwHereTK : fwHereV2;
-fetchText('firmware/tapkey.json').then(JSON.parse)
+fetchText('firmware/keetap.json').then(JSON.parse)
   .then(j => { fwHereTK = j; drawFirmware();
                if (stage === 'recovery') drawRecovery(); }).catch(() => {});
 fetchText('firmware/digimacro-v2.json').then(JSON.parse)
@@ -2399,7 +2399,7 @@ function drawAdvanced() {
 /* The board's own trim, from its flash: FREAD needs no gate */
 async function readBoardTrim() {
   boardTrim = null;
-  if (!ADVANCED || !core || isTapKey() || !dev || busy) return;   /* TapKey has no FREAD */
+  if (!ADVANCED || !core || isTapKey() || !dev || busy) return;   /* KeeTap has no FREAD */
   try {
     const b = await ask(F_FREAD, core.start + CU_MAGIC_AT, 10);
     const d = b.subarray(4, 14);
@@ -2484,7 +2484,7 @@ function hardening() {
   /* v2 has no bootloader to lose, and writes its own flash: it needs
      SELFPRGEN to update itself, and the brown-out detector so that a sagging
      supply cannot corrupt what it writes -- the core most of all. */
-  /* TapKey's ATmega32U4: the core is the boot section, which may always
+  /* KeeTap's ATmega32U4: the core is the boot section, which may always
      write flash, so no SELFPRGEN; JTAG and OCD in the high fuse where
      debugWIRE was, and the brown-out level in the extended fuse. */
   if (core && isTapKey()) return [
@@ -2757,7 +2757,7 @@ async function unSeen() {
 async function updateV2(noteId, bar, recovering, uninstall = false, moveCore = false,
                         trim = null) {
   if (busy || !dev || (!uninstall && !moveCore && fwLatest() === null)) return;
-  /* TapKey takes its app and nothing else: no core moves, no uninstaller,
+  /* KeeTap takes its app and nothing else: no core moves, no uninstaller,
      no trim */
   if (isTapKey() && (uninstall || moveCore || trim !== null)) return;
   if (isTapKey() && !recovering) {
@@ -2776,7 +2776,7 @@ async function updateV2(noteId, bar, recovering, uninstall = false, moveCore = f
   try {
     /* An uninstaller for the board's own core; the core updater, for a core
        this page moves first. Either way the board checks the API too. */
-    const text = isTapKey() ? fetchText('firmware/tapkey.hex')
+    const text = isTapKey() ? fetchText('firmware/keetap.hex')
                : moveCore ? fetchText('firmware/digimacro-coreupdate.hex')
                : !uninstall ? fetchText('firmware/digimacro-v2.hex')
                : core.api === 1 ? fetchText('firmware/digimacro-uninstall-api1.hex')

@@ -92,21 +92,21 @@ const isTotp = (b, i) => b[i] === ESC_IR && b[i + 1] === TOTP_MARK;
 /* ==================================================================== */
 
 /* Two boards speak this protocol: DigiMacro on a Digispark's ATtiny85, and
- * TapKey, the same app ported to an ATmega32U4 (a DFRobot Beetle). TapKey's
+ * KeeTap, the same app ported to an ATmega32U4 (a DFRobot Beetle). KeeTap's
  * INFO says so in [20], which DigiMacro leaves 0, and its core version in [4]
  * is 6, where DigiMacro's cores are 5 and below. What differs for the page:
  *
- *   where things are in EEPROM -- TapKey's table is 896 bytes, and the same
+ *   where things are in EEPROM -- KeeTap's table is 896 bytes, and the same
  *   32 bytes of settings, each at its offset, come after it at 0x380;
  *
- *   {tone}, which only TapKey has a beeper for;
+ *   {tone}, which only KeeTap has a beeper for;
  *
- *   {sign N} and {refuse}, which answer TapKey's signer;
+ *   {sign N} and {refuse}, which answer KeeTap's signer;
  *
  *   the firmware it takes, and how (coreupdate.js).
  *
  * The settings block's fields, as offsets from its start: the serial (unused
- * on TapKey, whose USB serial is the chip's own), the key's check value, the
+ * on KeeTap, whose USB serial is the chip's own), the key's check value, the
  * lockout's six bytes, how long a key is held, the power-on macro and the
  * password. Everything that reads or writes one of them goes through the
  * profile chosen at connect, never a number of its own.
@@ -120,12 +120,12 @@ const makeBoard = (kind, name, tableTop, settings, eeSize, extra) => ({
 const BOARDS = {
   digimacro: makeBoard('digimacro', 'DigiMacro', 0x1E0, 0x1E0, 512,
                        { tone: false, serial: true, signer: false }),
-  tapkey:    makeBoard('tapkey', 'TapKey', 0x380, 0x380, 0x3C0,
+  tapkey:    makeBoard('tapkey', 'KeeTap', 0x380, 0x380, 0x3C0,
                        { tone: true, serial: false, signer: true }),
 };
-const BOARD_TAPKEY = 1;     /* INFO [20]: TapKey on a Beetle */
+const BOARD_TAPKEY = 1;     /* INFO [20]: KeeTap on a Beetle */
 
-/* The USB IDs the boards' firmware answers on, DigiMacro's and TapKey's
+/* The USB IDs the boards' firmware answers on, DigiMacro's and KeeTap's
    alike: which board it is comes from INFO (boardOf), never from the ID.
    The shared V-USB keyboard ID for now; the pid.codes one goes here when it
    comes, and the old stays for the boards already out. */
@@ -133,7 +133,7 @@ const BOARD_IDS = [{ vendorId: 0x16c0, productId: 0x27db }];
 const isBoardId = d => BOARD_IDS.some(i => i.vendorId === d.vendorId && i.productId === d.productId);
 
 /* Which board an INFO answer is from: a profile, or null for one this page
-   does not know. INFO [20] says it: 1 TapKey, 0 DigiMacro, whose core zeroes
+   does not know. INFO [20] says it: 1 KeeTap, 0 DigiMacro, whose core zeroes
    the answer before filling in [1..19] and whose app writes only [5..7]. So
    it holds whatever the core's version, and whatever USB ID the boards come
    to share. A v1 board (protocol 2) says its firmware in [4], not a core,
@@ -153,7 +153,7 @@ function getBoard() { return board; }
 /* {tone}                                                               */
 /* ==================================================================== */
 
-/* TapKey's beeper, as the table holds it:
+/* KeeTap's beeper, as the table holds it:
  *
  *      0x81 F0 n  (note dur) x n
  *
@@ -161,8 +161,8 @@ function getBoard() { return board; }
  * 0x80 for a rest; dur in hundredths of a second, 1 to 255. No byte is zero.
  * 0x81 F0 is a jump to header 0xEF, which no macro can have, so DigiMacro's
  * firmware would end the macro there -- but it would walk the notes as
- * keystrokes, so a DigiMacro board is never given one. TapKey's walk steps
- * over the 2n bytes whole, and so does escStep() on a TapKey board.
+ * keystrokes, so a DigiMacro board is never given one. KeeTap's walk steps
+ * over the 2n bytes whole, and so does escStep() on a KeeTap board.
  *
  * As text: {tone E6:22 R:3 F6:22}. A note is its letter, a # or b, and its
  * octave (C4 is middle C, A4 440 Hz); R is a rest; :22 is how long, in
@@ -170,7 +170,7 @@ function getBoard() { return board; }
  * it that say none -- {tone 15 C5 E5 G5 C6:45} -- and starts at 25.
  */
 const JUMP_TONE   = 0xF0;
-const JUMP_SIGN   = 0xEF;   /* set aside for TapKey's {sign}... */
+const JUMP_SIGN   = 0xEF;   /* set aside for KeeTap's {sign}... */
 const JUMP_REFUSE = 0xEE;   /* ...and {refuse}: nothing else may use them */
 const JUMP_RESERVED = [JUMP_TONE, JUMP_SIGN, JUMP_REFUSE];
 const TONE_REST = 0x80;
@@ -185,7 +185,7 @@ const isTone = (b, i) => board.tone && b[i] === ESC_JUMP && b[i + 1] === JUMP_TO
  * {refuse}: turn it down. The table holds 0x81 EF N+1 (never a zero byte)
  * and 0x81 EE. Either stops the macro when there is nothing waiting, so
  * what follows -- a tone, a word -- says that something was approved or
- * refused. TapKey only: a DigiMacro board has no signer, and its walk would
+ * refused. KeeTap only: a DigiMacro board has no signer, and its walk would
  * read the slot byte as a keystroke. */
 const SIGN_SLOTS = 2;
 const isSign = (b, i) => board.signer && b[i] === ESC_JUMP && b[i + 1] === JUMP_SIGN;
@@ -485,10 +485,10 @@ const MSG = {
   'totp-base32':     p => `{totp ${p.what}}: a secret is base32, letters A-Z and `
                          + 'digits 2-7, as an authenticator app shows it',
   'totp-empty':      () => '{totp} needs the secret: {totp ABCD EFGH ...}',
-  'sign-board':      p => `{sign} and {refuse} answer TapKey's signer, and this is a `
+  'sign-board':      p => `{sign} and {refuse} answer KeeTap's signer, and this is a `
                            + `${p.board} board, which has none`,
   'sign-slot':       p => `{${p.what}}: the key slot is a number from 0 to ${p.max}: {sign 0}`,
-  'tone-board':      p => `{tone} plays on TapKey's beeper, and this is a ${p.board} `
+  'tone-board':      p => `{tone} plays on KeeTap's beeper, and this is a ${p.board} `
                          + 'board, which has none: it cannot be written here',
   'tone-empty':      () => '{tone} needs notes: {tone C5 E5 G5:50}',
   'tone-note':       p => `{tone}: "${p.what}" is not a note -- a letter A to G, `
@@ -889,7 +889,7 @@ function encodeMacro(text, seal = null) {
         continue;
       }
 
-      /* {sign N}, {refuse}: TapKey's signer */
+      /* {sign N}, {refuse}: KeeTap's signer */
       const sign = /^sign(?:\s+(\S+))?$/i.exec(body);
       if (sign || /^refuse$/i.test(body)) {
         if (!board.signer) fail('sign-board', { board: board.name });
@@ -905,7 +905,7 @@ function encodeMacro(text, seal = null) {
         continue;
       }
 
-      /* {tone ...}: TapKey's beeper. A DigiMacro board has none, and its
+      /* {tone ...}: KeeTap's beeper. A DigiMacro board has none, and its
          walk would read the notes as keystrokes. */
       const tone = /^tone(?:\s+([^]*))?$/i.exec(body);
       if (tone) {
@@ -1373,7 +1373,7 @@ function decodeTable(bytes, key = null) {
   return entries.map(([code, body]) => ({ code, text: decodeMacro(body, open) }));
 }
 
-/* A TapKey's table as a DigiMacro's (a TapKey backup restored onto a
+/* A KeeTap's table as a DigiMacro's (a KeeTap backup restored onto a
    DigiMacro): what DigiMacro cannot do taken out, and the rest encoded
    again as DigiMacro's, which also checks it fits its 480 bytes.
 

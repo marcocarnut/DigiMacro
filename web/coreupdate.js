@@ -30,7 +30,7 @@ const CU_LEN = 36, CU_DATA = 4, CU_CHUNK = 32;
 const CU_MAGIC_AT = 2 * (3 + 14);
 const CU_CORE_APP = 0x01, CU_CORE_UPDATE = 0x02, CU_CORE_HALTED = 0x04;
 
-/* TapKey (INFO [20] = 1, ../TapKey/core/layout.h): the app starts at 0 with
+/* KeeTap (INFO [20] = 1, ../KeeTap/core/layout.h): the app starts at 0 with
    the chip's 43 vectors of 4 bytes, then three jmps, then the magic 'TK',
    the length, the version and the API -- the same fields, further in. */
 const CU_TAPKEY = 1;
@@ -232,7 +232,7 @@ async function writeApp(io, img, info, { onPage, pause } = {}) {
   if (c && c[0] === CU.REFUSED) throw new Error(cuText('cu-commit-refused'));
 }
 
-/* TapKey's way: a page is four quarters of 32 bytes, in order, and the
+/* KeeTap's way: a page is four quarters of 32 bytes, in order, and the
    fourth asks the core to write it. Until it has, the report's [0] reads 0;
    then it echoes PAGE with the page's address, or comes back refused -- the
    core read the page back itself, and it was not what was sent. There is no

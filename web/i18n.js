@@ -19,10 +19,10 @@ en: {
   blurb:            'DigiMacro is a single-key USB device with a bit of an overblown ego: it '
                   + 'acts as a programmable keyboard or mouse, accepts morse code input from a '
                   + 'touchpad or infrared remote control commands and can even type your Google '
-                  + 'Authenticator six-digit TOTP codes for you. TapKey does all that and goes '
+                  + 'Authenticator six-digit TOTP codes for you. KeeTap does all that and goes '
                   + 'beyond: it can also act as an SSH signer for login authorization. This page '
                   + 'allows you to program/configure those devices.',
-  'open-note':      'DigiMacro and TapKey are open hardware and open software designs: free to '
+  'open-note':      'DigiMacro and KeeTap are open hardware and open software designs: free to '
                   + 'use, build, modify and share.',
   'whats-this':     "what's this?",
   'vk-toggle':      'On-screen keyboard: a phone with the board plugged in has '
@@ -207,22 +207,22 @@ en: {
                   + 'Press Restore again to go ahead.',
   'bk-restored':    'Restored, and read back.',
   'bk-restored-other-chip': 'Restored. That backup came from board {from}, and this '
-                  + 'is {serial}: a TapKey keeps its own serial. If the key file has a line '
+                  + 'is {serial}: a KeeTap keeps its own serial. If the key file has a line '
                   + 'for {from}, change it to {serial} for this board.',
-  'bk-from-tapkey': 'It is from a TapKey: its macros and settings go to their places on '
+  'bk-from-tapkey': 'It is from a KeeTap: its macros and settings go to their places on '
                   + 'this DigiMacro, which keeps its own serial number. What a DigiMacro cannot '
                   + 'do stays behind: macros with {sign N} or {refuse} (and any that go on into '
                   + 'one), and every {tone}. Its table must fit in 480 bytes.',
-  'bk-tapkey-old-dm': 'A TapKey backup needs DigiMacro firmware {fw}: update this board first.',
-  'bk-restored-from-tapkey': 'Restored from the TapKey backup; this DigiMacro kept its serial '
+  'bk-tapkey-old-dm': 'A KeeTap backup needs DigiMacro firmware {fw}: update this board first.',
+  'bk-restored-from-tapkey': 'Restored from the KeeTap backup; this DigiMacro kept its serial '
                   + 'number, so its key file line still works.',
   'bk-dropped-sign': 'Left out, being the SSH signer\'s: {codes}.',
   'bk-dropped-tone': 'Their {tone} taken out, no beeper here: {codes}.',
   'bk-from-digimacro': 'It is from a DigiMacro: its macros and settings go to their places '
-                  + 'on this TapKey (the table at the start, the settings at 0x380). The '
-                  + 'TapKey keeps its own serial number, SSH keys and clock trim.',
+                  + 'on this KeeTap (the table at the start, the settings at 0x380). The '
+                  + 'KeeTap keeps its own serial number, SSH keys and clock trim.',
   'bk-restored-from-digimacro': 'Restored from DigiMacro {from}: its macros, power-on macro, '
-                  + 'lockout, password and secrets\' key check are on this TapKey now. '
+                  + 'lockout, password and secrets\' key check are on this KeeTap now. '
                   + 'The secrets need the same key as before: load your host.key under '
                   + 'Secrets, and the page saves its line for {serial}, so digimacro-host '
                   + 'sends it here too.',
@@ -463,13 +463,13 @@ en: {
                   + 'bytes in total: two bytes of overhead each, one byte per '
                   + 'keystroke, two per pause or repeat, four per {IR}, three '
                   + 'and two per note for a {tone}.',
-  'ref-sign':       'TapKey only: approves the SSH signature the agent is waiting for, '
+  'ref-sign':       'KeeTap only: approves the SSH signature the agent is waiting for, '
                   + 'with the key in slot 0 (or 1). With none waiting, the macro stops here, '
                   + 'so a tone after it says it signed',
-  'ref-refuse':     'TapKey only: turns down the signature the agent is waiting for. '
+  'ref-refuse':     'KeeTap only: turns down the signature the agent is waiting for. '
                   + 'With none waiting, the macro stops here',
   'sg-summary':     'SSH keys',
-  'sg-why':         'TapKey signs for the garmin SSH agent: the agent asks, and a code '
+  'sg-why':         'KeeTap signs for its SSH agent (keetap-agent, in KeeTap\'s repository): the agent asks, and a code '
                   + 'with {sign 0} approves. The keys are made on the board and never '
                   + 'leave it; they are kept wrapped with a share that only the agent '
                   + 'holds, and stay locked after each plug-in until the agent gives it. '
@@ -493,7 +493,7 @@ en: {
   'sg-made':        'Slot {slot} has a new key, {fp}. Copy its public key to where it '
                   + 'will be used.',
   'ck-summary':     'Clock',
-  'ck-why':         'TapKey keeps time for {totp} by this computer\'s USB clock, which runs '
+  'ck-why':         'KeeTap keeps time for {totp} by this computer\'s USB clock, which runs '
                   + 'a little fast or slow. It learns by how much on its own: when this page '
                   + 'opens after six hours or more plugged in (the computer awake, not '
                   + 'replugged), the board compares its time with this computer\'s and trims '
@@ -524,7 +524,7 @@ en: {
                   + 'made and installed again.',
   'fw-keys-sure':   'I understand: the SSH keys are erased for good.',
   'fw-keys-tick':   'Tick the box first: this update erases the SSH keys.',
-  'ref-tone':       'TapKey only: a tune on its beeper. A note is a letter, a # '
+  'ref-tone':       'KeeTap only: a tune on its beeper. A note is a letter, a # '
                   + 'or b, and an octave (A4 is 440 Hz), R a rest, and :22 how '
                   + 'long, in hundredths of a second; a bare number sets the '
                   + 'length of the notes after it that say none (25 to start)',
@@ -740,10 +740,10 @@ en: {
   'totp-blob':      'a {totp @...} must be 80 hex digits: it was changed since it was read from the board',
   'totp-base32':    '{totp {what}}: a secret is base32, letters A-Z and digits 2-7, as an authenticator app shows it',
   'totp-empty':     '{totp} needs the secret: {totp ABCD EFGH ...}',
-  'sign-board':     '{sign} and {refuse} answer TapKey\'s signer, and this is a '
+  'sign-board':     '{sign} and {refuse} answer KeeTap\'s signer, and this is a '
                   + '{board} board, which has none: they cannot be written here',
   'sign-slot':      '{{what}}: the key slot is a number from 0 to {max}, as in {sign 0}',
-  'tone-board':     '{tone} plays on TapKey\'s beeper, and this is a {board} '
+  'tone-board':     '{tone} plays on KeeTap\'s beeper, and this is a {board} '
                   + 'board, which has none: it cannot be written here',
   'tone-empty':     '{tone} needs notes: {tone C5 E5 G5:50}',
   'tone-note':      '{tone}: "{what}" is not a note -- a letter A to G, a # or '
@@ -763,10 +763,10 @@ pt: {
                   + 'ele atua como um mouse ou teclado programável, aceita códigos morse via '
                   + 'sensor de toque ou comandos de um controle remoto infravermelho, e pode até '
                   + 'digitar seus códigos de autenticação TOTP de seis dígitos do Google '
-                  + 'Authenticator. O TapKey faz isso tudo e vai além: pode atuar também como '
+                  + 'Authenticator. O KeeTap faz isso tudo e vai além: pode atuar também como '
                   + 'assinador para autorização de login via SSH. Essa página permite '
                   + 'programar/configurar esses dispositivos.',
-  'open-note':      'DigiMacro e TapKey são projetos abertos de hardware e software: livres para '
+  'open-note':      'DigiMacro e KeeTap são projetos abertos de hardware e software: livres para '
                   + 'usar, montar, modificar e compartilhar.',
   'whats-this':     'o que é isto?',
   'vk-toggle':      'Teclado na tela: um celular com a placa conectada não tem '
@@ -955,25 +955,25 @@ pt: {
                   + 'cópias feitas por você.',
   'bk-restored':    'Restaurada, e lida de volta.',
   'bk-restored-other-chip': 'Restaurado. Essa cópia veio da placa {from}, e esta é a '
-                  + '{serial}: um TapKey mantém o seu próprio número de série. Se o arquivo de '
+                  + '{serial}: um KeeTap mantém o seu próprio número de série. Se o arquivo de '
                   + 'chaves tiver uma linha para {from}, troque-a por {serial} para esta placa.',
-  'bk-from-tapkey': 'Ela é de um TapKey: as macros e configurações vão para os lugares delas '
+  'bk-from-tapkey': 'Ela é de um KeeTap: as macros e configurações vão para os lugares delas '
                   + 'neste DigiMacro, que mantém seu próprio número de série. O que um DigiMacro '
                   + 'não sabe fazer fica de fora: macros com {sign N} ou {refuse} (e as que '
                   + 'continuam numa delas), e todo {tone}. A tabela tem que caber em 480 bytes.',
-  'bk-tapkey-old-dm': 'Uma cópia de um TapKey precisa do firmware {fw} do DigiMacro: atualize '
+  'bk-tapkey-old-dm': 'Uma cópia de um KeeTap precisa do firmware {fw} do DigiMacro: atualize '
                   + 'esta placa antes.',
-  'bk-restored-from-tapkey': 'Restaurado da cópia do TapKey; este DigiMacro manteve seu número '
+  'bk-restored-from-tapkey': 'Restaurado da cópia do KeeTap; este DigiMacro manteve seu número '
                   + 'de série, então a linha dele no arquivo da chave continua valendo.',
   'bk-dropped-sign': 'Ficaram de fora, por serem do assinador SSH: {codes}.',
   'bk-dropped-tone': 'Tiveram o {tone} retirado, aqui não há bipe: {codes}.',
   'bk-from-digimacro': 'Ela é de um DigiMacro: as macros e configurações vão para os '
-                  + 'lugares delas neste TapKey (a tabela no início, as configurações em '
-                  + '0x380). O TapKey mantém seu próprio número de série, chaves SSH e '
+                  + 'lugares delas neste KeeTap (a tabela no início, as configurações em '
+                  + '0x380). O KeeTap mantém seu próprio número de série, chaves SSH e '
                   + 'ajuste do relógio.',
   'bk-restored-from-digimacro': 'Restaurado do DigiMacro {from}: as macros, a macro de '
                   + 'inicialização, o bloqueio, a senha e a verificação da chave dos segredos '
-                  + 'estão neste TapKey agora. Os segredos precisam da mesma chave de antes: '
+                  + 'estão neste KeeTap agora. Os segredos precisam da mesma chave de antes: '
                   + 'carregue seu host.key em Segredos, e a página salva a linha dele para '
                   + '{serial}, para o digimacro-host enviá-la para cá também.',
   'bk-other-board': 'Essa cópia é de uma placa {file}, e esta é uma {board}: a '
@@ -1220,13 +1220,13 @@ pt: {
                   + 'cada, um byte por tecla, dois por pausa ou '
                   + 'repetição, quatro por {IR}, três e mais dois por nota '
                   + 'num {tone}.',
-  'ref-sign':       'só no TapKey: aprova a assinatura SSH que o agente está esperando, '
+  'ref-sign':       'só no KeeTap: aprova a assinatura SSH que o agente está esperando, '
                   + 'com a chave da posição 0 (ou 1). Se nenhuma estiver esperando, a macro '
                   + 'para aqui, e assim um tom depois dela diz que assinou',
-  'ref-refuse':     'só no TapKey: recusa a assinatura que o agente está esperando. '
+  'ref-refuse':     'só no KeeTap: recusa a assinatura que o agente está esperando. '
                   + 'Se nenhuma estiver esperando, a macro para aqui',
   'sg-summary':     'Chaves SSH',
-  'sg-why':         'O TapKey assina para o agente SSH garmin: o agente pede, e um código '
+  'sg-why':         'O KeeTap assina para o seu agente SSH (keetap-agent, no repositório do KeeTap): o agente pede, e um código '
                   + 'com {sign 0} aprova. As chaves são criadas no dispositivo e nunca '
                   + 'saem dele; ficam cifradas com uma parte que só o agente tem, e '
                   + 'bloqueadas depois de cada conexão até o agente entregá-la. '
@@ -1251,7 +1251,7 @@ pt: {
   'sg-made':        'A posição {slot} tem uma chave nova, {fp}. Copie a chave pública '
                   + 'para onde ela vai ser usada.',
   'ck-summary':     'Relógio',
-  'ck-why':         'O TapKey marca o tempo para o {totp} pelo relógio USB deste computador, '
+  'ck-why':         'O KeeTap marca o tempo para o {totp} pelo relógio USB deste computador, '
                   + 'que adianta ou atrasa um pouco. Ele aprende quanto sozinho: quando esta '
                   + 'página abre depois de seis horas ou mais conectado (o computador acordado, '
                   + 'sem reconectar), a placa compara sua hora com a deste computador e se '
@@ -1284,7 +1284,7 @@ pt: {
                   + 'criar e instalar chaves novas.',
   'fw-keys-sure':   'Entendo: as chaves SSH são apagadas para sempre.',
   'fw-keys-tick':   'Marque a caixa antes: esta atualização apaga as chaves SSH.',
-  'ref-tone':       'só no TapKey: uma melodia no seu bipe. Uma nota é uma letra, '
+  'ref-tone':       'só no KeeTap: uma melodia no seu bipe. Uma nota é uma letra, '
                   + 'um # ou b, e uma oitava (A4 é 440 Hz), R uma pausa, e :22 '
                   + 'quanto dura, em centésimos de segundo; um número sozinho '
                   + 'define a duração das notas seguintes que não dizem a sua '
@@ -1501,10 +1501,10 @@ pt: {
   'totp-blob':      'um {totp @...} precisa ter 80 dígitos hexadecimais: foi alterado depois de lido do dispositivo',
   'totp-base32':    '{totp {what}}: um segredo é base32, letras A-Z e dígitos 2-7, como o aplicativo autenticador mostra',
   'totp-empty':     '{totp} precisa do segredo: {totp ABCD EFGH ...}',
-  'sign-board':     '{sign} e {refuse} respondem ao assinador do TapKey, e esta é uma '
+  'sign-board':     '{sign} e {refuse} respondem ao assinador do KeeTap, e esta é uma '
                   + 'placa {board}, que não tem um: não podem ser gravados aqui',
   'sign-slot':      '{{what}}: a posição da chave é um número de 0 a {max}, como em {sign 0}',
-  'tone-board':     '{tone} toca no bipe do TapKey, e esta é uma placa {board}, '
+  'tone-board':     '{tone} toca no bipe do KeeTap, e esta é uma placa {board}, '
                   + 'que não tem um: não pode ser gravado aqui',
   'tone-empty':     '{tone} precisa de notas: {tone C5 E5 G5:50}',
   'tone-note':      '{tone}: "{what}" não é uma nota -- uma letra de A a G, um # '

@@ -669,16 +669,16 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
 }
 
 {
-  console.log('10. two boards: DigiMacro, and TapKey on a Beetle');
+  console.log('10. two boards: DigiMacro, and KeeTap on a Beetle');
   const fsx = require('fs'), pathx = require('path');
   const info = (proto, core, board) => {
     const b = new Uint8Array(36); b[0] = 0x40; b[1] = 0x44; b[2] = 0x4D;
     b[3] = proto; b[4] = core; b[20] = board; return b;
   };
   check(t.boardOf(info(3, 5, 0)) === t.BOARDS.digimacro, 'core 5 is not DigiMacro');
-  check(t.boardOf(info(3, 4, 1)) === t.BOARDS.tapkey, '[20] = 1 is TapKey, whatever the core says');
+  check(t.boardOf(info(3, 4, 1)) === t.BOARDS.tapkey, '[20] = 1 is KeeTap, whatever the core says');
   check(t.boardOf(info(2, 9, 1)) === t.BOARDS.digimacro, 'a v1 board is not DigiMacro');
-  check(t.boardOf(info(3, 6, 1)) === t.BOARDS.tapkey, 'core 6, board 1, is not TapKey');
+  check(t.boardOf(info(3, 6, 1)) === t.BOARDS.tapkey, 'core 6, board 1, is not KeeTap');
   check(t.boardOf(info(3, 6, 0)) === t.BOARDS.digimacro, '[20] = 0 is DigiMacro, a newer core too');
   check(t.boardOf(info(3, 7, 2)) === null, 'an unknown board is taken for one');
 
@@ -689,37 +689,37 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
         && dm.passAddr === 0x1F4 && dm.eeSize === 512, 'DigiMacro\'s addresses moved');
   check(tk.tableTop === 0x380 && tk.checkAddr === 0x384 && tk.lockAddr === 0x38C
         && tk.keyWaitAddr === 0x392 && tk.autoAddr === 0x393 && tk.passAddr === 0x394
-        && tk.eeSize === 960, 'TapKey\'s addresses are not 0x380 on');
-  /* ...and TapKey's own sources, where they are beside this repository */
-  const TK = pathx.join(__dirname, '../../TapKey');
+        && tk.eeSize === 960, 'KeeTap\'s addresses are not 0x380 on');
+  /* ...and KeeTap's own sources, where they are beside this repository */
+  const TK = pathx.join(__dirname, '../../KeeTap');
   if (fsx.existsSync(pathx.join(TK, 'core/layout.h'))) {
     const src = fsx.readFileSync(pathx.join(TK, 'core/layout.h'), 'utf8')
               + fsx.readFileSync(pathx.join(TK, 'core/core.h'), 'utf8');
     const def = n => Number(new RegExp(`#define\\s+${n}\\s+(0x[0-9A-Fa-f]+|\\d+)`).exec(src)[1]);
-    check(def('TK_TABLE_TOP') === tk.tableTop, 'TapKey\'s TK_TABLE_TOP');
-    check(def('TK_SETTINGS') === tk.settings, 'TapKey\'s TK_SETTINGS');
-    check(def('TK_KEY_ADDR') === tk.eeSize, 'TapKey\'s READ reach');
+    check(def('TK_TABLE_TOP') === tk.tableTop, 'KeeTap\'s TK_TABLE_TOP');
+    check(def('TK_SETTINGS') === tk.settings, 'KeeTap\'s TK_SETTINGS');
+    check(def('TK_KEY_ADDR') === tk.eeSize, 'KeeTap\'s READ reach');
     check(def('DM_CORE_VERSION') === 6 && def('TK_BOARD_BEETLE') === t.BOARD_TAPKEY,
-          'TapKey\'s INFO');
+          'KeeTap\'s INFO');
     check(tk.settings + 0x14 === tk.passAddr && def('DM_PASS_LEN') === tk.passLen,
-          'TapKey\'s password');
-    const app = fsx.readFileSync(pathx.join(TK, 'app/tapkey.c'), 'utf8');
+          'KeeTap\'s password');
+    const app = fsx.readFileSync(pathx.join(TK, 'app/keetap.c'), 'utf8');
     check(/#define\s+JUMP_TONE\s+0xF0/.test(app) && t.JUMP_TONE === 0xF0, 'JUMP_TONE');
     check(/#define\s+JUMP_SIGN\s+0xEF/.test(app) && t.JUMP_SIGN === 0xEF, 'JUMP_SIGN');
     check(/#define\s+JUMP_REFUSE\s+0xEE/.test(app) && t.JUMP_REFUSE === 0xEE, 'JUMP_REFUSE');
     const lay = fsx.readFileSync(pathx.join(TK, 'core/layout.h'), 'utf8');
     check(new RegExp('#define\\s+TK_KEY_SLOTS\\s+' + t.SIGN_SLOTS + '\\b').test(lay), 'TK_KEY_SLOTS');
   } else {
-    console.log('  (../TapKey is not here: its headers not compared)');
+    console.log('  (../KeeTap is not here: its headers not compared)');
   }
 
   const errOf = (fn) => { try { fn(); return null; } catch (e) { return e.message; } };
 
-  console.log('11. {tone}: TapKey\'s only');
+  console.log('11. {tone}: KeeTap\'s only');
   t.setBoard('digimacro');
-  check(/TapKey's beeper/.test(errOf(() => t.encodeMacro('{tone C5}')) || ''),
+  check(/KeeTap's beeper/.test(errOf(() => t.encodeMacro('{tone C5}')) || ''),
         'DigiMacro takes a {tone}');
-  check(/TapKey's beeper/.test(errOf(() => t.encodeTable([{ code: '.', text: 'a{tone A4}' }])) || ''),
+  check(/KeeTap's beeper/.test(errOf(() => t.encodeTable([{ code: '.', text: 'a{tone A4}' }])) || ''),
         'DigiMacro writes a table with a {tone}');
   /* DigiMacro's walk is as it was: 0x81 F0 is a two-byte escape there */
   check(JSON.stringify(t.unpackTable([0x00, 0x81, 0xF0, 0x01, 0x45, 0x00, 0xFF]))
@@ -771,7 +771,7 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
   check(ir && ir[1][1] === 0x80, 'the {IR} after a tune is lost');
   /* the walk steps over a zero in the notes too, as the firmware's does */
   check(JSON.stringify(t.unpackTable([0x00, 0x81, 0xF0, 0x01, 0x45, 0x00, 0x04, 0x00, 0xFF]))
-        === JSON.stringify([['.', [0x81, 0xF0, 0x01, 0x45, 0x00, 0x04]]]), 'TapKey\'s walk');
+        === JSON.stringify([['.', [0x81, 0xF0, 0x01, 0x45, 0x00, 0x04]]]), 'KeeTap\'s walk');
 
   for (const [text, key] of [['{tone}', 'needs notes'], ['{tone   }', 'needs notes'],
                              ['{tone 20}', 'needs notes'], ['{tone H4}', 'not a note'],
@@ -785,20 +785,20 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
   check(errOf(() => t.encodeMacro(`{tone ${Array(255).fill('C4').join(' ')}}`)) === null,
         '255 notes refused');
 
-  console.log('12. TapKey\'s 896 bytes');
+  console.log('12. KeeTap\'s 896 bytes');
   const big = [{ code: '.', text: 'x'.repeat(700) }];
-  check(errOf(() => t.encodeTable(big)) === null, '700 bytes do not fit TapKey');
+  check(errOf(() => t.encodeTable(big)) === null, '700 bytes do not fit KeeTap');
   check(/only 896 fit/.test(errOf(() => t.encodeTable([{ code: '.', text: 'x'.repeat(894) }])) || ''),
-        'TapKey takes more than 896');
+        'KeeTap takes more than 896');
   t.setBoard('digimacro');
   check(/only 480 fit/.test(errOf(() => t.encodeTable(big)) || ''), 'DigiMacro takes 700 bytes');
   t.setBoard('tapkey');
   /* the walk stops at 0x380, where the settings are */
   const ee = new Uint8Array(960).fill(0xFF);
   ee.set(t.encodeTable(big));
-  check(t.decodeTable(ee)[0].text === 'x'.repeat(700), 'a long TapKey table reads back');
+  check(t.decodeTable(ee)[0].text === 'x'.repeat(700), 'a long KeeTap table reads back');
 
-  console.log('13. secrets on TapKey: a tune in one, and the check value at 0x384');
+  console.log('13. secrets on KeeTap: a tune in one, and the check value at 0x384');
   {
     const key = Uint8Array.from({ length: 16 }, (_, i) => 0x30 + i);
     let s = 7;
@@ -806,7 +806,7 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
     for (let k = 0; k < 40; k++) {
       const plain = t.encodeMacro(`pin{tone 12 C5 E5 G5:${k + 1}}{Enter}`);
       const blob = t.sealSecret(key, plain, random);
-      check(t.walkSafe(blob), 'a sealed secret a TapKey walk loses its place in');
+      check(t.walkSafe(blob), 'a sealed secret a KeeTap walk loses its place in');
       check(same(t.openSecret(key, blob), plain), 'a secret with a tune does not open');
     }
     const rows = [{ code: '.', text: 'user{secret}{tone A4:10}pw' }, { code: '-', text: 'x' }];
@@ -819,7 +819,7 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
     elsewhere.set(tbl);
     elsewhere.set(t.keyCheck(key), t.CHECK_ADDR);       /* DigiMacro's place */
     check(/not the key/.test(errOf(() => t.decodeTable(elsewhere, key)) || ''),
-          'TapKey read the check value from DigiMacro\'s place');
+          'KeeTap read the check value from DigiMacro\'s place');
   }
 
   console.log('14. 0x81 EE, EF and F0: nothing else makes them');
@@ -834,10 +834,10 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
   check(!made.some(v => [t.JUMP_TONE, t.JUMP_SIGN, t.JUMP_REFUSE].includes(v)),
         'a jump lands on a code set aside');
 
-  console.log('15. {sign N} and {refuse}: TapKey\'s only');
+  console.log('15. {sign N} and {refuse}: KeeTap\'s only');
   t.setBoard('digimacro');
   for (const text of ['{sign 0}', '{refuse}', 'a{sign 1}b'])
-    check(/TapKey's signer/.test(errOf(() => t.encodeMacro(text)) || ''), `DigiMacro takes ${text}`);
+    check(/KeeTap's signer/.test(errOf(() => t.encodeMacro(text)) || ''), `DigiMacro takes ${text}`);
   /* on DigiMacro, 0x81 EF is a two-byte escape, as it was */
   check(JSON.stringify(t.unpackTable([0x00, 0x81, 0xEF, 0x05, 0x00, 0xFF]))
         === JSON.stringify([['.', [0x81, 0xEF, 0x05]]]), 'DigiMacro\'s walk changed');
@@ -869,7 +869,7 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
     check(backRows.length === 3 && backRows.every((r, i) => r.text === rows[i].text),
           `a table with {sign} reads back otherwise: ${JSON.stringify(backRows)}`);
     check(JSON.stringify(t.unpackTable([0x00, 0x81, 0xEF, 0x01, 0x05, 0x00, 0xFF]))
-          === JSON.stringify([['.', [0x81, 0xEF, 0x01, 0x05]]]), 'TapKey\'s walk, {sign 0}');
+          === JSON.stringify([['.', [0x81, 0xEF, 0x01, 0x05]]]), 'KeeTap\'s walk, {sign 0}');
   }
   /* a loop through {sign} ends: it stops when nothing waits */
   check(errOf(() => t.encodeTable([{ code: '.', text: '{sign 0}{goto .}' }])) === null,
@@ -887,7 +887,7 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
 }
 
 {
-  console.log('16. a TapKey table as a DigiMacro\'s: {sign}/{refuse} macros out, {tone} out');
+  console.log('16. a KeeTap table as a DigiMacro\'s: {sign}/{refuse} macros out, {tone} out');
   const tk = t.BOARDS.tapkey;
   t.setBoard('tapkey');
   const key = Uint8Array.from({ length: 16 }, (_, i) => i * 17);

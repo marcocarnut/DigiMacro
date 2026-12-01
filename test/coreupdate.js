@@ -415,9 +415,9 @@ async function main() {
   process.exit(fails ? 1 : 0);
 }
 
-/* ---- TapKey ---------------------------------------------------------
+/* ---- KeeTap ---------------------------------------------------------
  *
- * ../TapKey/core/core.c's rules: a page in four quarters of 32 bytes, in
+ * ../KeeTap/core/core.c's rules: a page in four quarters of 32 bytes, in
  * order; after the fourth the report's [0] reads 0 until the core has written
  * the page, which it then echoes as PAGE at the page's address -- or refused,
  * if the flash did not take it. Any page but the first erases the first.
@@ -503,7 +503,7 @@ class FakeTapKey {
   }
 }
 
-/* A TapKey app: vectors, the jmps, the header at 0xB8, a body, its CRC */
+/* A KeeTap app: vectors, the jmps, the header at 0xB8, a body, its CRC */
 function makeTapKeyApp(bodyLen, version, seed, api = TK.API) {
   const len = TK.MAGIC + 6 + bodyLen;
   const bytes = new Uint8Array(len + 2);
@@ -519,7 +519,7 @@ function makeTapKeyApp(bodyLen, version, seed, api = TK.API) {
 const tkImg = bytes => parseIntelHex(toHex(bytes, 0), 0x8000);
 
 async function tapkey() {
-  console.log('10. TapKey: INFO says the board, and its region');
+  console.log('10. KeeTap: INFO says the board, and its region');
   {
     const b = new FakeTapKey({ app: makeTapKeyApp(300, 17, 1) });
     const info = await infoOf(b);
@@ -528,10 +528,10 @@ async function tapkey() {
     const dm = new FakeBoard({ app: makeApp(300, 10, 1) });
     dm.info(); dm.vnd[20] = 1;             /* whatever is left there: core 5 says nothing */
     check(cu.coreInfo(dm.vnd).board === 0, 'a DigiMacro core read as a board');
-    check(cu.CU_TK_MAGIC_AT === TK.MAGIC, 'TapKey\'s magic is not at 0xB8');
+    check(cu.CU_TK_MAGIC_AT === TK.MAGIC, 'KeeTap\'s magic is not at 0xB8');
   }
 
-  console.log('11. TapKey: a whole update in quarters, the first page last, no FREAD');
+  console.log('11. KeeTap: a whole update in quarters, the first page last, no FREAD');
   {
     const b = new FakeTapKey({ app: makeTapKeyApp(300, 16, 1) });
     const app = makeTapKeyApp(3000, 17, 2);
@@ -543,13 +543,13 @@ async function tapkey() {
     check(seen === pages && b.writes.length === pages, `${seen} pages, ${b.writes.length} written`);
     check(b.writes[b.writes.length - 1] === 0 && !b.writes.slice(0, -1).includes(0),
           `page 0 not last: ${b.writes.join(',')}`);
-    check(b.freads === 0, `${b.freads} FREADs sent to a TapKey`);
+    check(b.freads === 0, `${b.freads} FREADs sent to a KeeTap`);
     const last = 0x80 * (pages - 1);
     check(b.flash.subarray(last + app.length % 128, last + 128).every(v => v === 0xFF),
           'the last page is not padded with 0xFF');
   }
 
-  console.log('12. TapKey: slow writes, and another program asking');
+  console.log('12. KeeTap: slow writes, and another program asking');
   for (const busy of [0, 1, 40]) {
     const b = new FakeTapKey({ app: makeTapKeyApp(300, 16, 1) });
     b.busyEach = busy; b.clobber = 0.15;
@@ -559,7 +559,7 @@ async function tapkey() {
     check(b.committed, `busy ${busy}: ${msg}`);
   }
 
-  console.log('13. TapKey: a page that fails its verify, the window, the password');
+  console.log('13. KeeTap: a page that fails its verify, the window, the password');
   {
     const b = new FakeTapKey({ app: makeTapKeyApp(300, 16, 1) });
     b.badAt = 0x100;
@@ -586,7 +586,7 @@ async function tapkey() {
     check(/cu-first-refused/.test(msg || ''), `locked: ${msg}`);
   }
 
-  console.log('14. TapKey: cut off half way, it has no app, and the next update finishes');
+  console.log('14. KeeTap: cut off half way, it has no app, and the next update finishes');
   {
     const b = new FakeTapKey({ app: makeTapKeyApp(300, 16, 1) });
     const app = makeTapKeyApp(2000, 17, 5);
@@ -601,31 +601,31 @@ async function tapkey() {
     check(b.committed, 'the second update was refused');
   }
 
-  console.log('15. TapKey\'s image here: the right board, version and CRC');
+  console.log('15. KeeTap\'s image here: the right board, version and CRC');
   {
     const FW = path.join(__dirname, '../web/firmware');
-    const f = path.join(FW, 'tapkey.hex');
+    const f = path.join(FW, 'keetap.hex');
     const tkInfo = { start: 0, end: 0x7000, page: 128, api: 1, board: cu.CU_TAPKEY };
     const dmInfo = { start: APP_START, end: APP_END, page: PAGE, api: API, board: 0 };
-    const meta = JSON.parse(fs.readFileSync(path.join(FW, 'tapkey.json'), 'utf8'));
+    const meta = JSON.parse(fs.readFileSync(path.join(FW, 'keetap.json'), 'utf8'));
     const text = fs.readFileSync(f, 'utf8');
     const img = parseIntelHex(text, 0x8000);
     const { version } = cu.appPages(img, tkInfo);
     check(version === meta.app && meta.app >= 18 && meta.api === 1, `hex ${version}, json ${meta.app}`);
     const len = img.data[TK.MAGIC + 2] | img.data[TK.MAGIC + 3] << 8;
     check(crc16(img.data.subarray(0, len + 2)) === 0, 'its CRC is not stamped');
-    const theirs = path.join(__dirname, '../../TapKey/app/tapkey.hex');
+    const theirs = path.join(__dirname, '../../KeeTap/app/keetap.hex');
     if (fs.existsSync(theirs))
-      check(fs.readFileSync(theirs, 'utf8') === text, 'it is not TapKey\'s app/tapkey.hex');
+      check(fs.readFileSync(theirs, 'utf8') === text, 'it is not KeeTap\'s app/keetap.hex');
     const refused = (file, size, info) => {
       try { cu.appPages(parseIntelHex(fs.readFileSync(path.join(FW, file), 'utf8'), size), info); }
       catch (e) { return true; }
       return false;
     };
-    check(refused('tapkey.hex', 0x8000, dmInfo), 'TapKey\'s app fits a DigiMacro');
+    check(refused('keetap.hex', 0x8000, dmInfo), 'KeeTap\'s app fits a DigiMacro');
     for (const dm of ['digimacro-v2.hex', 'digimacro-uninstall.hex', 'digimacro-coreupdate.hex'])
       if (fs.existsSync(path.join(FW, dm)))
-        check(refused(dm, 0x8000, tkInfo), `${dm} fits a TapKey`);
+        check(refused(dm, 0x8000, tkInfo), `${dm} fits a KeeTap`);
     /* and the whole image, into the fake */
     const b = new FakeTapKey({ app: makeTapKeyApp(300, 16, 1) });
     await cu.writeApp(b, img, await infoOf(b));

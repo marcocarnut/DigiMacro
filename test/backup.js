@@ -89,32 +89,32 @@ const hex = b => Buffer.from(b).toString('hex');
     check(msg === want, `${text.slice(0, 30)}...: ${msg}`);
   }
 
-  console.log('7. a DigiMacro backup says nothing of boards, as before TapKey');
+  console.log('7. a DigiMacro backup says nothing of boards, as before KeeTap');
   check(!('board' in JSON.parse(file)) && !('board' in JSON.parse(plain)),
         'a DigiMacro backup names a board');
   check(bk.readBackupHeader(file).board === 'digimacro', 'and reads as DigiMacro\'s');
   const dm = await bk.makeBackup(image, null, { ...meta, board: 'digimacro' });
   check(dm === plain, 'saying digimacro changes the file');
 
-  console.log('8. a TapKey backup: its 960 bytes, and its board, bound in');
+  console.log('8. a KeeTap backup: its 960 bytes, and its board, bound in');
   const tk = new Uint8Array(bk.BACKUP_BOARDS.tapkey).map((_, i) => (i * 13 + 5) & 0xFF);
-  check(tk.length === 960, `TapKey's image is ${tk.length} bytes`);
+  check(tk.length === 960, `KeeTap's image is ${tk.length} bytes`);
   const tkMeta = { serial: '', firmware: 17, saved: '2026-11-19', board: 'tapkey' };
   const tkFile = await bk.makeBackup(tk, 'correct horse', tkMeta);
-  check(bk.readBackupHeader(tkFile).board === 'tapkey', 'it does not say TapKey');
+  check(bk.readBackupHeader(tkFile).board === 'tapkey', 'it does not say KeeTap');
   check(hex(await bk.openBackup(tkFile, 'correct horse')) === hex(tk), 'encrypted round trip');
   const tkPlain = await bk.makeBackup(tk, null, tkMeta);
   check(hex(await bk.openBackup(tkPlain, null)) === hex(tk), 'plain round trip');
-  /* the board is in the additional data: a TapKey file cannot be passed off
+  /* the board is in the additional data: a KeeTap file cannot be passed off
      as DigiMacro's, or the other way round */
   const strip = JSON.parse(tkFile); delete strip.board;
   msg = null;
   try { await bk.openBackup(JSON.stringify(strip), 'correct horse'); } catch (e) { msg = e.message; }
-  check(msg === 'backup-wrong-password', `TapKey's file without its board: ${msg}`);
+  check(msg === 'backup-wrong-password', `KeeTap's file without its board: ${msg}`);
   msg = null;
   try { await bk.openBackup(JSON.stringify({ ...JSON.parse(file), board: 'tapkey' }), 'correct horse'); }
   catch (e) { msg = e.message; }
-  check(msg === 'backup-wrong-password', `DigiMacro's file called TapKey's: ${msg}`);
+  check(msg === 'backup-wrong-password', `DigiMacro's file called KeeTap's: ${msg}`);
   /* in the clear, the size gives it away */
   for (const [text, want] of [
     [JSON.stringify({ ...JSON.parse(tkPlain), board: undefined }), 'backup-not-one'],
@@ -126,23 +126,23 @@ const hex = b => Buffer.from(b).toString('hex');
     check(msg === want, `${text.slice(-40)}: ${msg}`);
   }
 
-  console.log('9. a DigiMacro image onto a TapKey: the table, the settings moved, the rest kept');
+  console.log('9. a DigiMacro image onto a KeeTap: the table, the settings moved, the rest kept');
   const dmImg = new Uint8Array(512).map((_, i) => (i * 7 + 3) & 0xFF);
   const own = new Uint8Array(32).map((_, i) => 0xA0 + i);
   const conv = bk.digimacroToTapkey(dmImg, own);
-  check(conv.length === 0x3C0, `the TapKey image is ${conv.length} bytes`);
+  check(conv.length === 0x3C0, `the KeeTap image is ${conv.length} bytes`);
   check(hex(conv.slice(0, 0x1E0)) === hex(dmImg.slice(0, 0x1E0)), 'the table at 0, as it was');
   check(conv.slice(0x1E0, 0x380).every(b => b === 0xFF), 'the rest of the table empty');
   check(hex(conv.slice(0x380, 0x3A0)) === hex(dmImg.slice(0x1E0, 0x200)),
         'the settings at 0x380, each at its offset');
-  check(hex(conv.slice(0x3A0)) === hex(own), "the TapKey's signer bytes and trim kept");
+  check(hex(conv.slice(0x3A0)) === hex(own), "the KeeTap's signer bytes and trim kept");
   for (const [a, b] of [[new Uint8Array(511), own], [dmImg, new Uint8Array(31)]]) {
     msg = null;
     try { bk.digimacroToTapkey(a, b); } catch (e) { msg = e.message; }
     check(msg === 'backup-not-one', `the wrong sizes refused: ${msg}`);
   }
 
-  console.log('10. a TapKey image onto a DigiMacro: the table converted, the serial its own');
+  console.log('10. a KeeTap image onto a DigiMacro: the table converted, the serial its own');
   {
     const tb = require('../web/table.js');
     tb.setBoard('tapkey');
@@ -151,7 +151,7 @@ const hex = b => Buffer.from(b).toString('hex');
     const sets = new Uint8Array(32).map((_, i) => 0x40 + i);
     sets[0x13] = tb.header('-');                        /* the power-on macro: one that goes */
     tkImg.set(sets, 0x380);
-    tkImg.set(new Uint8Array(32).fill(0x77), 0x3A0);    /* TapKey's own: not DigiMacro's */
+    tkImg.set(new Uint8Array(32).fill(0x77), 0x3A0);    /* KeeTap's own: not DigiMacro's */
     const mine = Uint8Array.from([1, 2, 3, 4]);
     const r = bk.tapkeyToDigimacro(tkImg, mine, tb.tableToDigimacro, tb.header);
     tb.setBoard('digimacro');

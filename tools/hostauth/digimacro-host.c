@@ -87,8 +87,27 @@
    sent its serial cut short, as "postcogi", and matches no key: move it to v2. */
 #define SERIAL_PREFIX   "postcogito.org:"
 #define OLD_NAME        "digimacro.postcogito.org DigiMacro"
-#define TAPKEY_NAME     "postcogito.org TapKey"
-#define TAPKEY_ANY      "TAPKEY"        /* the page's line for a TapKey */
+#define TAPKEY_NAME     "postcogito.org TapKey"     /* KeeTap's cores before */
+#define KEETAP_NAME     "postcogito.org KeeTap"     /* the rename */
+#define TAPKEY_ANY      "TAPKEY"        /* the page's line for a KeeTap */
+
+/* The boards' USB IDs: the shared one above, and KeeTap's own from
+   pid.codes (1209:4b54), which DigiMacro may move to one day. */
+static const unsigned short BOARD_IDS[][2] = { { 0x1209, 0x4B54 }, { 0x16C0, 0x27DB } };
+#define NBOARD_IDS  (sizeof BOARD_IDS / sizeof BOARD_IDS[0])
+
+static int is_board_id(unsigned vid, unsigned pid)
+{
+    for (unsigned i = 0; i < NBOARD_IDS; i++)
+        if (vid == BOARD_IDS[i][0] && pid == BOARD_IDS[i][1]) return 1;
+    return 0;
+}
+
+/* A KeeTap (once TapKey) by its names, as the core spells them */
+static int is_keetap(const char *name)
+{
+    return !strcmp(name, KEETAP_NAME) || !strcmp(name, TAPKEY_NAME);
+}
 
 struct key { char serial[32]; unsigned char key[KEY_LEN]; int last; };
 static struct key keys[MAX_BOARDS];
@@ -170,7 +189,7 @@ static const char *digits_of(const char *serial, const char *name)
     size_t n = strlen(SERIAL_PREFIX);
     if (!strncmp(serial, SERIAL_PREFIX, n)) return serial + n;
     if (!strcmp(name, OLD_NAME)) return serial;
-    if (!strcmp(name, TAPKEY_NAME) && *serial) return serial;
+    if (is_keetap(name) && *serial) return serial;
     return NULL;
 }
 
@@ -345,7 +364,8 @@ static int sweep(int verbose)
         if (!(f = fopen(path, "r"))) continue;
         while (fgets(line, sizeof line, f)) {
             line[strcspn(line, "\n")] = 0;
-            if (!strncmp(line, "HID_ID=", 7) && strstr(line, ":000016C0:000027DB"))
+            unsigned bus, vid, pid;
+            if (sscanf(line, "HID_ID=%x:%x:%x", &bus, &vid, &pid) == 3 && is_board_id(vid, pid))
                 ours = 1;
             if (!strncmp(line, "HID_UNIQ=", 9))
                 snprintf(serial, sizeof serial, "%s", line + 9);
@@ -358,7 +378,7 @@ static int sweep(int verbose)
 
         struct key *k;
         snprintf(path, sizeof path, "/dev/%s", e->d_name);
-        int r = send_key(path, digits, !strcmp(name, TAPKEY_NAME), &k);
+        int r = send_key(path, digits, is_keetap(name), &k);
         if (r == NO_KEY) {
             if (verbose) fprintf(stderr, "%s: no key for this board\n", digits);
             bad = 1;
@@ -496,7 +516,7 @@ static int sweep(int verbose)
         if (h == INVALID_HANDLE_VALUE) continue;    /* a keyboard, or not ours */
 
         a.Size = sizeof a;
-        if (!HidD_GetAttributes(h, &a) || a.VendorID != 0x16C0 || a.ProductID != 0x27DB
+        if (!HidD_GetAttributes(h, &a) || !is_board_id(a.VendorID, a.ProductID)
             || !HidD_GetPreparsedData(h, &pp)) {
             CloseHandle(h);
             continue;
@@ -514,7 +534,7 @@ static int sweep(int verbose)
 
         port p = { h };
         struct key *k;
-        int r = serve(&p, digits, !strcmp(name, TAPKEY_NAME), &k);
+        int r = serve(&p, digits, is_keetap(name), &k);
         if (r == NO_KEY) {
             if (verbose) fprintf(stderr, "%s: no key for this board\n", digits);
             bad = 1;

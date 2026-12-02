@@ -74,8 +74,6 @@
   .hint { color: var(--dim); font-size: .8rem; margin: .5rem 0 0; }
   .pick { font-size: .8rem; color: var(--dim); display: flex; gap: .4rem;
           align-items: center; }
-  h1 .whats { font-size: .8rem; font-weight: 400; letter-spacing: 0;
-              margin-left: .5rem; color: var(--accent); }
   .masthead { display: flex; gap: .5rem; align-items: flex-start; }
   .masthead .title { flex: 1; min-width: 0; }
   .corner { display: flex; gap: .5rem; align-items: center; }
@@ -200,9 +198,7 @@
 <main>
 <div class="masthead">
   <div class="title">
-    <h1>DigiMacro/KeeTap<a id="whatsthis" class="whats" target="_blank" rel="noopener"
-        data-t="whats-this" href="https://github.com/marcocarnut/DigiMacro#readme">what's this?</a></h1>
-    <p data-t="tagline">Tap a code, type a macro.</p>
+    <h1>DigiMacro/KeeTap</h1>
   </div>
   <div class="corner">
   <button id="vktoggle" class="vktoggle" aria-pressed="false">⌨</button>
@@ -214,7 +210,7 @@
   </div>
 </div>
 
-<p class="prose dim" data-t="blurb"></p>
+<p id="blurb" class="prose dim"></p>
 
 <div class="bar">
   <button id="connect" class="primary" data-t="connect">Connect</button>
@@ -2894,12 +2890,34 @@ setMessages((key, params) => t(key, params));
 $('lang').innerHTML = Object.keys(STRINGS)
   .map(k => `<option value="${k}" title="${STRINGS[k]['lang-name']}">${k.toUpperCase()}</option>`).join('');
 
+/* The blurb, with each board's name the first time it comes linking to its
+   repository: built here, since applyLang() sets text only. */
+const REPO_URL = { DigiMacro: () => t('readme-url'),
+                   KeeTap: () => 'https://github.com/marcocarnut/KeeTap' };
+function drawBlurb() {
+  const el = $('blurb'), text = t('blurb'), seen = new Set();
+  el.textContent = '';
+  for (const part of text.split(/\b(DigiMacro|KeeTap)\b/)) {
+    if (REPO_URL[part] && !seen.has(part)) {
+      seen.add(part);
+      const a = document.createElement('a');
+      a.href = REPO_URL[part]();
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = part;
+      el.append(a);
+    } else if (part) {
+      el.append(part);
+    }
+  }
+}
+
 function useLang(l) {
   setLang(l);
   $('lang').value = getLang();
   try { localStorage.setItem('digimacro.lang', getLang()); } catch (e) {}
   applyLang();
-  $('whatsthis').href = t('readme-url');
+  drawBlurb();
   renderWho();
   drawSecurity();               /* its text is chosen, not marked up */
   if (stage === 'gate') drawGate();

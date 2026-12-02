@@ -15,7 +15,6 @@ const STRINGS = {
 
 en: {
   'lang-name':      'English',
-  tagline:          'Tap a code, type a macro.',
   blurb:            'DigiMacro is a single-key USB device with a bit of an overblown ego: it '
                   + 'acts as a programmable keyboard or mouse, accepts morse code input from a '
                   + 'touchpad or infrared remote control commands and can even type your Google '
@@ -24,7 +23,6 @@ en: {
                   + 'allows you to program/configure those devices.',
   'open-note':      'DigiMacro and KeeTap are open hardware and open software designs: free to '
                   + 'use, build, modify and share.',
-  'whats-this':     "what's this?",
   'vk-toggle':      'On-screen keyboard: a phone with the board plugged in has '
                   + 'no other',
   'vk-space':       'space',
@@ -758,7 +756,6 @@ en: {
 
 pt: {
   'lang-name':      'Português',
-  tagline:          'Toque um código, digite uma macro.',
   blurb:            'DigiMacro é um dispositivo USB de uma tecla só com um ego meio inchado: '
                   + 'ele atua como um mouse ou teclado programável, aceita códigos morse via '
                   + 'sensor de toque ou comandos de um controle remoto infravermelho, e pode até '
@@ -768,7 +765,6 @@ pt: {
                   + 'programar/configurar esses dispositivos.',
   'open-note':      'DigiMacro e KeeTap são projetos abertos de hardware e software: livres para '
                   + 'usar, montar, modificar e compartilhar.',
-  'whats-this':     'o que é isto?',
   'vk-toggle':      'Teclado na tela: um celular com a placa conectada não tem '
                   + 'outro',
   'vk-space':       'espaço',

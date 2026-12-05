@@ -67,19 +67,20 @@ function fakeUsb(devices) {
 
   console.log('2. only boards with the vendor interface, one object each');
   const core4 = fakeBoard(), core3 = fakeBoard({ vendor: false }), other = fakeBoard({ vid: 0x1234 });
-  const usb = fakeUsb([core3, core4, other]);
+  const own = fakeBoard({ vid: 0x1209, pid: 0x4b54 }), next = fakeBoard({ vid: 0x1209, pid: 0x4b55 });
+  const usb = fakeUsb([core3, core4, other, own, next]);
   const hid = usbHid(usb);
   let known = await hid.getDevices();
-  check(known.length === 1 && known[0].device === core4,
-        `getDevices offers ${known.length} boards, not just core 4's`);
+  check(known.length === 2 && known[0].device === core4 && known[1].device === own,
+        `getDevices offers ${known.length} boards, not just core 4's and 1209:4b54's`);
   check((await hid.getDevices())[0] === known[0], 'a second getDevices gives another object');
   check(known[0].collections.some(c => c.usagePage === 0xFF00), 'no vendor usage page to look for');
 
   console.log("3. the picker: only what it can reach, and closing it is no board");
   check((await hid.requestDevice({})).length === 0, 'a closed picker is not an empty list');
-  const f = usb.filters && usb.filters[0];
-  check(f && f.vendorId === 0x16c0 && f.productId === 0x27db && f.classCode === WU_VENDOR_CLASS,
-        'the picker is not filtered to boards with the vendor interface');
+  const fs = (usb.filters || []).map(f => `${f.vendorId.toString(16)}:${f.productId.toString(16)}:${f.classCode}`);
+  check(fs.length === 2 && fs.includes(`1209:4b54:${WU_VENDOR_CLASS}`) && fs.includes(`16c0:27db:${WU_VENDOR_CLASS}`),
+        `the picker is not filtered to boards with the vendor interface, on both IDs (${fs})`);
   usb.picked = core4;
   check((await hid.requestDevice({}))[0] === known[0], 'the picked board is another object');
   usb.picked = 'boom';

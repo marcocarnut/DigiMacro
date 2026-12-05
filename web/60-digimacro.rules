@@ -1,5 +1,6 @@
 # DigiMacro: let the logged-in user reach the board without root. KeeTap
-# boards (../KeeTap) use the same USB ID, so these lines cover them too.
+# boards (../KeeTap) too: on the same USB ID, or on their own (1209:4b54,
+# pid.codes), which DigiMacro may move to one day.
 #
 #   sudo cp web/60-digimacro.rules /etc/udev/rules.d/
 #   sudo udevadm control --reload
@@ -12,6 +13,7 @@
 # root-only by default on every Linux. Note ATTRS rather than ATTR -- the ids
 # live on the USB device, which is the hidraw node's grandparent.
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="16c0", ATTRS{idProduct}=="27db", MODE="0660", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="4b54", MODE="0660", TAG+="uaccess"
 
 # Micronucleus, the bootloader: a plain USB device that the app reaches over
 # WebUSB to set a board up with v2, or to move a v1 board to v2. A v2 board needs only the line above.

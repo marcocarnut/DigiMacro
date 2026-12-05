@@ -41,7 +41,7 @@ so open a text editor first and check the numbers move when you touch it. `F8` t
 `00` means it charges faster than one loop pass. Only once the readings respond
 can a four-second hold mean anything.
 
-The board is `16c0:27db` and stays a keyboard throughout; connect whenever you
+The board is `16c0:27db` (a KeeTap with a newer core, `1209:4b54`) and stays a keyboard throughout; connect whenever you
 like, and hold the pad for four seconds when the app asks, which opens the
 window during which the table may be read and written.
 

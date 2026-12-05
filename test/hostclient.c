@@ -134,6 +134,14 @@ int main(void)
                   "2344C474639351A07729"), "a TapKey's serial is its digits");
     ok(!digits_of("2344C474639351A07729", "someone else's keyboard"), "not anybody's");
     ok(!digits_of("", "postcogito.org TapKey"), "nor a TapKey without a serial");
+    ok(digits_of("2344C474639351A07729", "postcogito.org KeeTap")
+       && !strcmp(digits_of("2344C474639351A07729", "postcogito.org KeeTap"),
+                  "2344C474639351A07729"), "a KeeTap (the renamed core) by its name too");
+    ok(is_keetap("postcogito.org KeeTap") && is_keetap("postcogito.org TapKey")
+       && !is_keetap("digimacro.postcogito.org DigiMacro"), "KeeTap by either name, not DigiMacro");
+    ok(is_board_id(0x1209, 0x4B54) && is_board_id(0x16C0, 0x27DB)
+       && !is_board_id(0x1209, 0x4B55) && !is_board_id(0x16C0, 0x05DF),
+       "the USB IDs: 1209:4b54 and 16c0:27db, nothing else");
     f = fopen("/tmp/digimacro-hostclient.key", "w");
     fprintf(f, "TAPKEY a1a1a2a3a4a5a6a7a8a9aaabacadaeaf\n"     /* another board's */
                "tapkey a0a1a2a3a4a5a6a7a8a9aaabacadaeaf\n"     /* this one's */

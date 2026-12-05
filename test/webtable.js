@@ -931,6 +931,13 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
   try { t.tableToDigimacro(big); } catch (e) { msg = e.message; }
   check(msg && /480|fit|big/i.test(msg), `too big: ${msg}`);
   t.setBoard('digimacro');
+
+  console.log('17. the USB IDs: 1209:4b54 (pid.codes) and 16c0:27db, nothing else');
+  check(t.isBoardId({ vendorId: 0x1209, productId: 0x4b54 }), '1209:4b54 is not a board');
+  check(t.isBoardId({ vendorId: 0x16c0, productId: 0x27db }), '16c0:27db is not a board');
+  check(!t.isBoardId({ vendorId: 0x1209, productId: 0x4b55 }), 'another 1209 PID is a board');
+  check(!t.isBoardId({ vendorId: 0x16c0, productId: 0x05df }), 'another 16c0 PID is a board');
+  check(t.BOARD_IDS[0].vendorId === 0x1209, 'the pid.codes ID is not the first offered');
 }
 
 (async () => {

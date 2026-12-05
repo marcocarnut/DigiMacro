@@ -127,9 +127,11 @@ const BOARD_TAPKEY = 1;     /* INFO [20]: KeeTap on a Beetle */
 
 /* The USB IDs the boards' firmware answers on, DigiMacro's and KeeTap's
    alike: which board it is comes from INFO (boardOf), never from the ID.
-   The shared V-USB keyboard ID for now; the pid.codes one goes here when it
-   comes, and the old stays for the boards already out. */
-const BOARD_IDS = [{ vendorId: 0x16c0, productId: 0x27db }];
+   1209:4b54 is the pid.codes ID ("KeeTap/DigiMacro"), KeeTap's from its
+   core of that day; 16c0:27db, the shared V-USB keyboard ID, stays for every
+   DigiMacro and for KeeTap boards with an older core. */
+const BOARD_IDS = [{ vendorId: 0x1209, productId: 0x4b54 },
+                   { vendorId: 0x16c0, productId: 0x27db }];
 const isBoardId = d => BOARD_IDS.some(i => i.vendorId === d.vendorId && i.productId === d.productId);
 
 /* Which board an INFO answer is from: a profile, or null for one this page

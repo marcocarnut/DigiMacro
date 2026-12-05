@@ -103,6 +103,14 @@ else
 fi
 
 echo
+echo "== KeeTap's SSH keys as the page shows them, held to ssh-keygen =="
+if command -v node >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1; then
+    node sshkey.js
+else
+    echo "node or ssh-keygen not found, skipped"
+fi
+
+echo
 echo "== backups: scrypt, and only the right password opens one =="
 if command -v node >/dev/null 2>&1; then
     node backup.js

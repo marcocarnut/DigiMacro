@@ -614,7 +614,8 @@ async function tapkey() {
     check(version === meta.app && meta.app >= 18 && meta.api === 1, `hex ${version}, json ${meta.app}`);
     const len = img.data[TK.MAGIC + 2] | img.data[TK.MAGIC + 3] << 8;
     check(crc16(img.data.subarray(0, len + 2)) === 0, 'its CRC is not stamped');
-    const theirs = path.join(__dirname, '../../KeeTap/app/keetap.hex');
+    /* KEETAP_DIR: KeeTap's checkout, when it is not ../../KeeTap (a worktree on another branch) */
+    const theirs = path.join(process.env.KEETAP_DIR || path.join(__dirname, '../../KeeTap'), 'app/keetap.hex');
     if (fs.existsSync(theirs))
       check(fs.readFileSync(theirs, 'utf8') === text, 'it is not KeeTap\'s app/keetap.hex');
     const refused = (file, size, info) => {

@@ -1371,24 +1371,33 @@ async function enterBoard() {
  * keys of those the agent has unlocked since the board was plugged in; what
  * it can do is make a key in an empty slot, once the agent has given the
  * share (KEYGEN needs the hold as well). Replacing a key is left to
- * tools/tksign.py on purpose: the old one is gone for good.
+ * tools/ktsign.py on purpose: the old one is gone for good.
+ *
+ * From app 24 the signer is P-384 with one slot (KeeTap's app/hidusb.h):
+ * the public key comes in thirds, and SIGNER says the curve in [12]. Apps
+ * 21-23 are P-256 with two slots, the key in halves.
  */
 const F_SIGNER = 0x50, F_PUBKEY = 0x52, F_KEYGEN = 0x53;
-const FW_SIGNER = 21;
+const FW_SIGNER = 21, FW_P384 = 24;
+const CURVE_P384 = 2;           /* SIGNER's [12]; 0 (or 1, P-256) before app 24 */
 let signer = null;              /* where it stands, or null: no signer */
 
 const hasSigner = () => isTapKey() && !!core && fwOnBoard >= FW_SIGNER;
+const signerP384 = () => fwOnBoard >= FW_P384;
+const signerSlots = () => signerP384() ? 1 : SIGN_SLOTS;
 
-/* OpenSSH's form of a P-256 public key, and its SHA256 fingerprint */
-async function sshKey(x, y, slot) {
+/* OpenSSH's form of an ECDSA public key, x || y (96 bytes: P-384, 64:
+   P-256), and its SHA256 fingerprint */
+async function sshKey(xy, slot) {
   const str = b => [b.length >>> 24, (b.length >>> 16) & 255, (b.length >>> 8) & 255,
                     b.length & 255, ...b];
   const ascii = s => [...s].map(c => c.charCodeAt(0));
-  const blob = Uint8Array.from([...str(ascii('ecdsa-sha2-nistp256')), ...str(ascii('nistp256')),
-                                ...str([4, ...x, ...y])]);
+  const curve = xy.length === 96 ? 'nistp384' : 'nistp256';
+  const blob = Uint8Array.from([...str(ascii('ecdsa-sha2-' + curve)), ...str(ascii(curve)),
+                                ...str([4, ...xy])]);
   const b64 = b => btoa(String.fromCharCode(...b));
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', blob));
-  return { line: `ecdsa-sha2-nistp256 ${b64(blob)} keetap-${slot}`,
+  return { line: `ecdsa-sha2-${curve} ${b64(blob)} keetap-${slot}`,
            fp: 'SHA256:' + b64(hash).replace(/=+$/, '') };
 }
 
@@ -1399,12 +1408,15 @@ async function signerRead() {
       const r = await ask(F_SIGNER);
       const st = { stored: r[4], ready: r[5], share: !!r[6], tuples: r[7],
                    pool: r[8], pending: !!r[9], keys: [] };
-      for (let i = 0; i < SIGN_SLOTS; i++) {
+      if ((r[12] === CURVE_P384) !== signerP384())
+        throw new Error(t('sg-curve', { fw: fwOnBoard, curve: r[12] }));
+      const parts = signerP384() ? 3 : 2;               /* 32 bytes a request */
+      for (let i = 0; i < signerSlots(); i++) {
         if (!(st.ready & 1 << i)) continue;
-        const x = await ask(F_PUBKEY, i), y = await ask(F_PUBKEY, i | 1 << 8);
-        if (x[3] === 32 && y[3] === 32)
-          st.keys[i] = await sshKey(x.slice(DATA_AT, DATA_AT + 32),
-                                    y.slice(DATA_AT, DATA_AT + 32), i);
+        const got = [];
+        for (let p = 0; p < parts; p++) got.push(await ask(F_PUBKEY, i | p << 8));
+        if (got.every(a => a[3] === 32))
+          st.keys[i] = await sshKey(got.flatMap(a => [...a.slice(DATA_AT, DATA_AT + 32)]), i);
       }
       signer = st;
     } catch (e) {
@@ -1421,7 +1433,7 @@ function drawSigner() {
   const ul = $('sgslots');
   ul.textContent = '';
   if (!signer) { $('sgstate').textContent = ''; return; }
-  for (let i = 0; i < SIGN_SLOTS; i++) {
+  for (let i = 0; i < signerSlots(); i++) {
     const li = document.createElement('li');
     const key = signer.keys[i], stored = !!(signer.stored & 1 << i);
     if (key) {
@@ -1460,8 +1472,8 @@ function drawSigner() {
   $('sgstate').textContent = lines.join(' ');
 }
 
-/* KEYGEN: the board makes the key, then its public key -- a second or so of
-   the comb, in steps between everything else it does. */
+/* KEYGEN: the board makes the key, then its public key -- a second (P-256)
+   or three (P-384) of the comb, in steps between everything else it does. */
 function signerKeygen(slot) {
   run('sg-note', async () => {
     const st = await signerRead();

@@ -462,7 +462,7 @@ en: {
                   + 'keystroke, two per pause or repeat, four per {IR}, three '
                   + 'and two per note for a {tone}.',
   'ref-sign':       'KeeTap only: approves the SSH signature the agent is waiting for, '
-                  + 'with the key in slot 0 (or 1). With none waiting, the macro stops here, '
+                  + 'with the key in slot 0 (or 1, on apps before 24). With none waiting, the macro stops here, '
                   + 'so a tone after it says it signed',
   'ref-refuse':     'KeeTap only: turns down the signature the agent is waiting for. '
                   + 'With none waiting, the macro stops here',
@@ -486,8 +486,9 @@ en: {
   'sg-no-share':    'The agent has not given the board its share since it was plugged in.',
   'sg-pending':     'A signature request is waiting for a tap.',
   'sg-pool':        'The random number pool is not ready yet: no key or signature until it is.',
-  'sg-making':      'Making the key — a second or two…',
-  'sg-make-failed': 'The key did not come: try again, or look with tools/tksign.py status.',
+  'sg-making':      'Making the key — a few seconds…',
+  'sg-make-failed': 'The key did not come: try again, or look with tools/ktsign.py status.',
+  'sg-curve':       'The board\'s app {fw} and its signer (curve {curve}) disagree: update the app.',
   'sg-made':        'Slot {slot} has a new key, {fp}. Copy its public key to where it '
                   + 'will be used.',
   'ck-summary':     'Clock',
@@ -1217,7 +1218,7 @@ pt: {
                   + 'repetição, quatro por {IR}, três e mais dois por nota '
                   + 'num {tone}.',
   'ref-sign':       'só no KeeTap: aprova a assinatura SSH que o agente está esperando, '
-                  + 'com a chave da posição 0 (ou 1). Se nenhuma estiver esperando, a macro '
+                  + 'com a chave da posição 0 (ou 1, em aplicativos anteriores ao 24). Se nenhuma estiver esperando, a macro '
                   + 'para aqui, e assim um tom depois dela diz que assinou',
   'ref-refuse':     'só no KeeTap: recusa a assinatura que o agente está esperando. '
                   + 'Se nenhuma estiver esperando, a macro para aqui',
@@ -1242,8 +1243,9 @@ pt: {
   'sg-pending':     'Um pedido de assinatura está esperando um toque.',
   'sg-pool':        'O gerador de números aleatórios ainda não está pronto: nada de chave '
                   + 'nem assinatura até estar.',
-  'sg-making':      'Criando a chave — um ou dois segundos…',
-  'sg-make-failed': 'A chave não veio: tente de novo, ou veja com tools/tksign.py status.',
+  'sg-making':      'Criando a chave — alguns segundos…',
+  'sg-make-failed': 'A chave não veio: tente de novo, ou veja com tools/ktsign.py status.',
+  'sg-curve':       'O aplicativo {fw} do dispositivo e o seu assinador (curva {curve}) não combinam: atualize o aplicativo.',
   'sg-made':        'A posição {slot} tem uma chave nova, {fp}. Copie a chave pública '
                   + 'para onde ela vai ser usada.',
   'ck-summary':     'Relógio',

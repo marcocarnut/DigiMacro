@@ -691,7 +691,7 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
         && tk.keyWaitAddr === 0x392 && tk.autoAddr === 0x393 && tk.passAddr === 0x394
         && tk.eeSize === 960, 'KeeTap\'s addresses are not 0x380 on');
   /* ...and KeeTap's own sources, where they are beside this repository */
-  const TK = pathx.join(__dirname, '../../KeeTap');
+  const TK = process.env.KEETAP_DIR || pathx.join(__dirname, '../../KeeTap');
   if (fsx.existsSync(pathx.join(TK, 'core/layout.h'))) {
     const src = fsx.readFileSync(pathx.join(TK, 'core/layout.h'), 'utf8')
               + fsx.readFileSync(pathx.join(TK, 'core/core.h'), 'utf8');
@@ -707,8 +707,10 @@ console.log('8. {totp}: base32, midstates, and a blob read back unchanged');
     check(/#define\s+JUMP_TONE\s+0xF0/.test(app) && t.JUMP_TONE === 0xF0, 'JUMP_TONE');
     check(/#define\s+JUMP_SIGN\s+0xEF/.test(app) && t.JUMP_SIGN === 0xEF, 'JUMP_SIGN');
     check(/#define\s+JUMP_REFUSE\s+0xEE/.test(app) && t.JUMP_REFUSE === 0xEE, 'JUMP_REFUSE');
-    const lay = fsx.readFileSync(pathx.join(TK, 'core/layout.h'), 'utf8');
-    check(new RegExp('#define\\s+TK_KEY_SLOTS\\s+' + t.SIGN_SLOTS + '\\b').test(lay), 'TK_KEY_SLOTS');
+    /* {sign N} takes the slots of every app: two up to app 23 (P-256), one
+       from app 24 (P-384), which a {sign 1} then does nothing on */
+    const slots = def('TK_KEY_SLOTS');
+    check(slots >= 1 && slots <= t.SIGN_SLOTS && t.SIGN_SLOTS === 2, 'TK_KEY_SLOTS');
   } else {
     console.log('  (../KeeTap is not here: its headers not compared)');
   }
